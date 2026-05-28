@@ -1,0 +1,62 @@
+/* ============================================================
+   Global CSS — IE Miguel Cortés Academic Portal
+   Design System: extracted from Stitch "Cortés Academic Portal"
+   ============================================================ */
+
+/* --- Reset & Base --- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #f8f9fa;
+  color: #191c1d;
+  min-height: 100vh;
+}
+
+/* --- Material Symbols --- */
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  user-select: none;
+}
+
+/* --- Elevation Levels --- */
+.elevation-0 {
+  box-shadow: none;
+}
+.elevation-1 {
+  box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.05);
+}
+.elevation-2 {
+  box-shadow: 0px 6px 12px rgba(0, 0, 0, 0.10);
+}
+
+/* --- Scrollbar Styling --- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f3f4f5;
+}
+::-webkit-scrollbar-thumb {
+  background: #e4beba;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8f6f6c;
+}
+
+/* --- Transitions --- */
+a, button {
+  transition: all 0.15s ease;
+}
