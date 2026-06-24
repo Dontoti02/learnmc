@@ -14,7 +14,7 @@ interface Teacher {
   contrasena?: string;
 }
 
-const CURSOS_DISPONIBLES = [
+const FALLBACK_CURSOS = [
   'Ingles',
   'Comunicación',
   'Matemáticas',
@@ -55,6 +55,7 @@ export default function TeachersPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
+  const [cursosDisponibles, setCursosDisponibles] = useState<string[]>(FALLBACK_CURSOS);
 
   // Modal states
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
@@ -103,7 +104,32 @@ export default function TeachersPage() {
     }
   };
 
-  useEffect(() => { loadTeachers(); }, []);
+  const loadCursosDisponibles = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('cursos')
+        .select('nombre')
+        .eq('estado', 'Activo')
+        .order('nombre', { ascending: true });
+      
+      if (error) {
+        console.warn('Usando cursos por defecto debido a error al cargar de Supabase:', error);
+        setCursosDisponibles(FALLBACK_CURSOS);
+      } else if (data && data.length > 0) {
+        setCursosDisponibles(data.map(c => c.nombre));
+      } else {
+        setCursosDisponibles(FALLBACK_CURSOS);
+      }
+    } catch (err) {
+      console.error('Error al obtener cursos de la base de datos:', err);
+      setCursosDisponibles(FALLBACK_CURSOS);
+    }
+  };
+
+  useEffect(() => { 
+    loadTeachers(); 
+    loadCursosDisponibles();
+  }, []);
 
   const filteredTeachers = teachers.filter((t) => {
     const matchesSearch = t.nombre.toLowerCase().includes(searchQuery.toLowerCase()) || t.id.includes(searchQuery) || t.departamento.toLowerCase().includes(searchQuery.toLowerCase());
@@ -273,7 +299,7 @@ export default function TeachersPage() {
       <div className="flex flex-col gap-2">
         <label className="text-label-sm font-label-sm text-on-surface-variant">Cursos Asignados</label>
         <div className="flex flex-wrap gap-2">
-          {CURSOS_DISPONIBLES.map(c => (
+          {cursosDisponibles.map(c => (
             <button key={c} type="button" onClick={() => toggleCurso(c)}
               className={`px-2.5 py-1 rounded-full text-label-sm font-label-sm border transition-all ${form.cursos.includes(c) ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container text-on-surface-variant border-surface-container-highest hover:border-primary'}`}>
               {c}

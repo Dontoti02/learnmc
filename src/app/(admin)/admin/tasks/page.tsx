@@ -133,7 +133,7 @@ export default function TasksPage() {
     }
   };
 
-  const TaskForm = ({ isEdit }: { isEdit?: boolean }) => (
+  const renderTaskForm = (isEdit?: boolean) => (
     <form onSubmit={isEdit ? handleEditSubmit : handleCreateSubmit} className="p-6 flex flex-col gap-4">
       {formError && (
         <div className="p-3 bg-error-container text-on-error-container rounded-lg text-body-sm flex items-start gap-2">
@@ -321,7 +321,7 @@ export default function TasksPage() {
                 <span className="material-symbols-outlined text-[22px]">close</span>
               </button>
             </div>
-            <TaskForm />
+            {renderTaskForm()}
           </div>
         </div>
       )}
@@ -379,7 +379,7 @@ export default function TasksPage() {
                 <span className="material-symbols-outlined text-[22px]">close</span>
               </button>
             </div>
-            <TaskForm isEdit />
+            {renderTaskForm(true)}
           </div>
         </div>
       )}

@@ -7,6 +7,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', href: '/admin', icon: 'grid' },
   { label: 'Estudiantes', href: '/admin/students', icon: 'users' },
   { label: 'Docentes', href: '/admin/teachers', icon: 'user-tie' },
+  { label: 'Cursos', href: '/admin/courses', icon: 'book-open' },
   { label: 'Grados y Secciones', href: '/admin/grades-sections', icon: 'layer-group' },
   { label: 'Asistencia', href: '/admin/attendance', icon: 'calendar-check' },
   { label: 'Calificaciones', href: '/admin/grades', icon: 'chart-bar' },
@@ -24,6 +25,7 @@ export const TEACHER_NAV_ITEMS: NavItem[] = [
   { label: 'Calificaciones', href: '/teacher/grades', icon: 'chart-bar' },
   { label: 'Tareas', href: '/teacher/tasks', icon: 'tasks' },
   { label: 'Comunicados', href: '/teacher/communications', icon: 'bullhorn' },
+  { label: 'Mi Perfil', href: '/teacher/profile', icon: 'user-cog' },
 ];
 
 export const STUDENT_NAV_ITEMS: NavItem[] = [
@@ -32,4 +34,5 @@ export const STUDENT_NAV_ITEMS: NavItem[] = [
   { label: 'Mis Notas', href: '/student/grades', icon: 'chart-bar' },
   { label: 'Tareas', href: '/student/tasks', icon: 'tasks' },
   { label: 'Biblioteca', href: '/student/library', icon: 'book-open' },
+  { label: 'Mi Perfil', href: '/student/profile', icon: 'user-cog' },
 ];

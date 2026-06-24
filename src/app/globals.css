@@ -49,11 +49,11 @@ body {
   background: #f3f4f5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #e4beba;
+  background: #c2d1c6;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8f6f6c;
+  background: #708075;
 }
 
 /* --- Transitions --- */

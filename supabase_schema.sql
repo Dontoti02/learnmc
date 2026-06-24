@@ -78,6 +78,7 @@ create table if not exists public.tareas (
   entregas integer default 0,
   total_estudiantes integer default 0,
   docente_id text references public.docentes(id) on delete set null,
+  archivo_url text,
   creado_en timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
@@ -105,11 +106,27 @@ create table if not exists public.biblioteca (
   descargas integer default 0,
   icono text not null,
   icono_color text not null,
+  portada_url text,
+  archivo_url text,
   creado_en timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- 10. Tabla de Entregas (Submissions)
+create table if not exists public.entregas (
+  id uuid default uuid_generate_v4() primary key,
+  tarea_id uuid references public.tareas(id) on delete cascade not null,
+  estudiante_id text references public.estudiantes(id) on delete cascade not null,
+  fecha_entrega timestamp with time zone default timezone('utc'::text, now()) not null,
+  respuesta text not null,
+  archivo_url text,
+  estado text default 'Entregado' check (estado in ('Entregado', 'Calificado')),
+  calificacion numeric(4,2),
+  unique (tarea_id, estudiante_id)
 );
 
 -- Habilitar acceso de lectura libre a todas las tablas (para desarrollo y demostración sencilla)
 -- O puedes deshabilitar RLS temporalmente para simplificar la demo:
+alter table public.entregas disable row level security;
 alter table public.docentes disable row level security;
 alter table public.estudiantes disable row level security;
 alter table public.grados_secciones disable row level security;
@@ -124,6 +141,7 @@ alter table public.biblioteca disable row level security;
 -- ==========================================
 
 -- Limpiar datos existentes antes de insertar
+truncate table public.entregas cascade;
 truncate table public.asistencia cascade;
 truncate table public.calificaciones cascade;
 truncate table public.tareas cascade;
@@ -258,5 +276,42 @@ alter table public.administradores add column if not exists contrasena text defa
 --    and column_name = 'contrasena'
 --  order by table_name;
 
+-- ==========================================
+-- POLÍTICAS DE STORAGE (Supabase Storage)
+-- ==========================================
+-- Ejecuta este bloque en el Editor SQL de Supabase si experimentas
+-- "new row violates row-level security policy" al subir archivos.
 
+-- Crear política de acceso total para storage.objects (Desarrollo/Demo)
+create policy "Permitir todo en storage.objects" 
+on storage.objects 
+for all 
+using (true) 
+with check (true);
+
+-- ==========================================
+-- TABLA DE CURSOS (Añadido)
+-- ==========================================
+create table if not exists public.cursos (
+  id uuid default uuid_generate_v4() primary key,
+  nombre text unique not null,
+  descripcion text,
+  estado text default 'Activo' check (estado in ('Activo', 'Inactivo')),
+  creado_en timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.cursos disable row level security;
+
+-- Insertar Cursos iniciales por defecto
+insert into public.cursos (nombre, descripcion, estado) values
+('Ingles', 'Curso de idioma extranjero Inglés', 'Activo'),
+('Comunicación', 'Desarrollo de competencias comunicativas', 'Activo'),
+('Matemáticas', 'Desarrollo de competencias de resolución de problemas', 'Activo'),
+('Arte y cultura', 'Apreciación y creación artística', 'Activo'),
+('Desarrollo personal y civica', 'Formación ciudadana y ética', 'Activo'),
+('Educación para el trabajo', 'Preparación técnica e inserción laboral', 'Activo'),
+('Ciencia y tecnología', 'Indagación y alfabetización científica', 'Activo'),
+('Ciencias Sociales', 'Estudio de procesos históricos y sociales', 'Activo'),
+('Religion', 'Educación religiosa', 'Activo')
+on conflict (nombre) do nothing;
 

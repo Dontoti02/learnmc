@@ -41,26 +41,6 @@ export default function TeacherDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [today, setToday] = useState('');
 
-  useEffect(() => {
-    // Format today's date in Spanish
-    const now = new Date();
-    setToday(now.toLocaleDateString('es-PE', {
-      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-    }));
-
-    // Read session from localStorage
-    try {
-      const raw = localStorage.getItem('session_user');
-      if (raw) {
-        const parsed: TeacherSession = JSON.parse(raw);
-        setTeacher(parsed);
-        loadData(parsed.id);
-      }
-    } catch {
-      setLoading(false);
-    }
-  }, []);
-
   const loadData = async (docenteId: string) => {
     try {
       setLoading(true);
@@ -125,6 +105,27 @@ export default function TeacherDashboardPage() {
       setLoading(false);
     }
   };
+
+  // Load session and data
+  useEffect(() => {
+    // Format today's date in Spanish
+    const now = new Date();
+    setToday(now.toLocaleDateString('es-PE', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    }));
+
+    // Read session from localStorage
+    try {
+      const raw = localStorage.getItem('session_user');
+      if (raw) {
+        const parsed: TeacherSession = JSON.parse(raw);
+        setTeacher(parsed);
+        loadData(parsed.id);
+      }
+    } catch {
+      setLoading(false);
+    }
+  }, []);
 
   const activeTasks = tasks.filter(t => t.estado === 'Activa');
   const pendingReview = tasks.filter(t => t.entregas < t.total_estudiantes && t.estado === 'Activa');

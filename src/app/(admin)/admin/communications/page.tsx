@@ -122,7 +122,7 @@ export default function CommunicationsPage() {
     }
   };
 
-  const NoticeForm = ({ isEdit }: { isEdit?: boolean }) => (
+  const renderNoticeForm = (isEdit?: boolean) => (
     <form onSubmit={isEdit ? handleEditSubmit : handleCreateSubmit} className="p-6 flex flex-col gap-4">
       {formError && (
         <div className="p-3 bg-error-container text-on-error-container rounded-lg text-body-sm flex items-start gap-2">
@@ -172,7 +172,6 @@ export default function CommunicationsPage() {
               <option value="Todos">Todos</option>
               <option value="Estudiantes">Solo Estudiantes</option>
               <option value="Docentes">Solo Docentes</option>
-              <option value="Padres de Familia">Padres de Familia</option>
             </select>
             <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none text-[18px]">arrow_drop_down</span>
           </div>
@@ -298,7 +297,7 @@ export default function CommunicationsPage() {
                 <span className="material-symbols-outlined text-[22px]">close</span>
               </button>
             </div>
-            <NoticeForm />
+            {renderNoticeForm()}
           </div>
         </div>
       )}
@@ -355,7 +354,7 @@ export default function CommunicationsPage() {
                 <span className="material-symbols-outlined text-[22px]">close</span>
               </button>
             </div>
-            <NoticeForm isEdit />
+            {renderNoticeForm(true)}
           </div>
         </div>
       )}
