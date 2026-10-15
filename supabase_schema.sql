@@ -379,3 +379,25 @@ insert into public.alertas_inteligentes (estudiante_id, estudiante_nombre, tipo_
 ('75920384', 'Mateo Rojas Silva', 'Inasistencias', '4 inasistencias en el último mes', 'Medio', 'Ciencias Sociales', '5°', 'A', '38201947')
 on conflict do nothing;
 
+-- ==========================================
+-- TABLA DE CONFIGURACIÓN SMTP (CORREO SALIENTE)
+-- ==========================================
+create table if not exists public.configuracion_smtp (
+  id text primary key default 'smtp-config',
+  activo boolean default false,
+  servidor text default 'smtp.gmail.com',
+  seguridad text default 'TLS',
+  puerto integer default 587,
+  usuario text default '',
+  contrasena text default '',
+  correo_remitente text default '',
+  nombre_remitente text default '',
+  actualizado_en timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.configuracion_smtp disable row level security;
+
+insert into public.configuracion_smtp (id, activo, servidor, seguridad, puerto, usuario, contrasena, correo_remitente, nombre_remitente)
+values ('smtp-config', false, 'smtp.gmail.com', 'TLS', 587, '', '', '', '')
+on conflict (id) do nothing;
+

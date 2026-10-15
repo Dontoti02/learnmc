@@ -17,7 +17,7 @@ interface Student {
   color: string;
   contrasena?: string;
   promedio?: number | null;
-  asistencia?: number;
+  asistencia?: number | null;
 }
 
 interface TeacherSession {
@@ -67,11 +67,16 @@ export default function TeacherStudentsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   
   // KPI stats
-  const [kpiStats, setKpiStats] = useState({
+  const [kpiStats, setKpiStats] = useState<{
+    totalStudents: number;
+    assignedSections: number;
+    averageGrade: number;
+    averageAttendance: number | null;
+  }>({
     totalStudents: 0,
     assignedSections: 0,
     averageGrade: 0,
-    averageAttendance: 100
+    averageAttendance: null
   });
 
   // Modal states
@@ -124,7 +129,7 @@ export default function TeacherStudentsPage() {
             grado: ac.grado,
             seccion: ac.seccion,
             turno: ac.turno || 'Mañana',
-            alumnos_count: ac.alumnos_count || 30
+            alumnos_count: ac.alumnos_count || 0
           });
         }
       });
@@ -138,7 +143,7 @@ export default function TeacherStudentsPage() {
           totalStudents: 0,
           assignedSections: 0,
           averageGrade: 0,
-          averageAttendance: 100
+          averageAttendance: null
         });
         setLoading(false);
         return;
@@ -211,7 +216,7 @@ export default function TeacherStudentsPage() {
           if (r.estado === 'T') return sum + 0.5;
           return sum;
         }, 0);
-        const attRate = totalDays > 0 ? Math.round((attendedPoints / totalDays) * 100) : 100;
+        const attRate = totalDays > 0 ? Math.round((attendedPoints / totalDays) * 100) : null;
 
         return {
           ...student,
@@ -239,7 +244,7 @@ export default function TeacherStudentsPage() {
       }, 0) || 0;
       const globalAttAvg = totalAttRecords > 0
         ? Math.round((attendedAttPoints / totalAttRecords) * 100)
-        : 100;
+        : null;
 
       setKpiStats({
         totalStudents: enrichedStudents.length,
@@ -656,13 +661,6 @@ export default function TeacherStudentsPage() {
             <span className="material-symbols-outlined text-[18px]">download</span>
             <span>Exportar Excel</span>
           </button>
-          <button 
-            onClick={handleOpenRegister}
-            className="flex items-center gap-2 px-4 py-2 bg-secondary text-on-secondary rounded-lg hover:opacity-90 transition-opacity text-label-md font-label-md shadow-sm"
-          >
-            <span className="material-symbols-outlined text-[18px]">person_add</span>
-            <span>Registrar Estudiante</span>
-          </button>
         </div>
       </div>
 
@@ -692,10 +690,10 @@ export default function TeacherStudentsPage() {
           },
           {
             label: 'Asistencia Promedio',
-            value: `${kpiStats.averageAttendance}%`,
+            value: kpiStats.averageAttendance !== null ? `${kpiStats.averageAttendance}%` : '--',
             icon: 'how_to_reg',
             color: 'text-success',
-            desc: 'Nivel de asistencia'
+            desc: kpiStats.averageAttendance !== null ? 'Nivel de asistencia' : 'Sin registros de asistencia'
           }
         ].map(k => (
           <div key={k.label} className="bg-surface-container-lowest rounded-lg p-4 border border-surface-container-highest elevation-1 hover:shadow-md transition-shadow relative overflow-hidden group">
@@ -857,7 +855,7 @@ export default function TeacherStudentsPage() {
                       )}
                     </td>
                     <td className="px-6 py-3">
-                      {s.asistencia !== undefined ? (
+                      {s.asistencia !== undefined && s.asistencia !== null ? (
                         <div className="flex items-center gap-2">
                           <div className="w-12 bg-surface-container-high h-1.5 rounded-full overflow-hidden">
                             <div 
@@ -1157,8 +1155,8 @@ export default function TeacherStudentsPage() {
         </div>
       )}
 
-      {/* Register / Add Student Modal */}
-      {isRegisterModalOpen && (
+      {/* Register / Add Student Modal - Deshabilitado en panel docente */}
+      {false && isRegisterModalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-surface-container-lowest border border-surface-container-highest rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 border-b border-surface-container-highest bg-surface-bright flex justify-between items-center">

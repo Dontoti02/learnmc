@@ -211,7 +211,7 @@ export default function TeacherTasksPage() {
             grado: ac.grado,
             seccion: ac.seccion,
             turno: ac.turno || 'Mañana',
-            alumnos_count: ac.alumnos_count || 30
+            alumnos_count: ac.alumnos_count || 0
           });
         }
       });

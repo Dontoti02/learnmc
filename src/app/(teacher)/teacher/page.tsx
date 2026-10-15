@@ -83,7 +83,7 @@ export default function TeacherDashboardPage() {
         }
       });
 
-      // Calcular cantidad de estudiantes
+      // Calcular cantidad de estudiantes (únicamente datos reales)
       if (combinedSections.length > 0) {
         const sectionFilters = combinedSections
           .map(s => `and(grado.eq.${s.grado},seccion.eq.${s.seccion})`)
@@ -95,28 +95,32 @@ export default function TeacherDashboardPage() {
           .or(sectionFilters);
 
         const count = studentsData?.length || 0;
-        setTotalStudents(count > 0 ? count : (courseAssignments.length * 30));
+        setTotalStudents(count);
 
-        // 4. Asistencia de hoy
+        // 4. Asistencia de hoy (solo con registros reales de asistencia en la base de datos)
         if (studentsData && studentsData.length > 0) {
           const todayStr = new Date().toISOString().split('T')[0];
           const studentIds = studentsData.map(s => s.id);
 
-          const { data: presentToday } = await supabase
+          const { data: attendanceRecords } = await supabase
             .from('asistencia')
-            .select('estudiante_id')
+            .select('estudiante_id, estado')
             .in('estudiante_id', studentIds)
-            .eq('fecha', todayStr)
-            .eq('estado', 'P');
+            .eq('fecha', todayStr);
 
-          const pct = Math.round(((presentToday?.length || 0) / studentsData.length) * 100);
-          setAttendanceToday(pct);
+          if (attendanceRecords && attendanceRecords.length > 0) {
+            const presentCount = attendanceRecords.filter(a => a.estado === 'P').length;
+            const pct = Math.round((presentCount / attendanceRecords.length) * 100);
+            setAttendanceToday(pct);
+          } else {
+            setAttendanceToday(null);
+          }
         } else {
-          setAttendanceToday(94);
+          setAttendanceToday(null);
         }
       } else {
-        setTotalStudents(courseAssignments.length * 30 || 32);
-        setAttendanceToday(95);
+        setTotalStudents(0);
+        setAttendanceToday(null);
       }
 
       // 5. Cargar tareas activas del docente
@@ -255,21 +259,23 @@ export default function TeacherDashboardPage() {
             value: assignedCourses.length.toString(),
             icon: 'menu_book',
             color: 'text-primary',
-            trend: `${assignedCourses.length} ${assignedCourses.length === 1 ? 'sección asignada' : 'secciones asignadas'}`
+            trend: assignedCourses.length === 0
+              ? '0 secciones asignadas'
+              : `${assignedCourses.length} ${assignedCourses.length === 1 ? 'sección asignada' : 'secciones asignadas'}`
           },
           {
             label: 'Mis Estudiantes',
             value: totalStudents.toString(),
             icon: 'groups',
             color: 'text-tertiary',
-            trend: 'En tus secciones y cursos'
+            trend: totalStudents > 0 ? 'En tus secciones y cursos' : 'Sin estudiantes asignados'
           },
           {
             label: 'Asistencia Hoy',
-            value: attendanceToday !== null ? `${attendanceToday}%` : '95%',
+            value: attendanceToday !== null ? `${attendanceToday}%` : '--',
             icon: 'event_available',
             color: 'text-secondary',
-            trend: 'Estudiantes presentes'
+            trend: attendanceToday !== null ? 'Estudiantes presentes' : 'Sin registros hoy'
           },
           {
             label: 'Tareas Activas',
@@ -343,7 +349,7 @@ export default function TeacherDashboardPage() {
                           {c.grado} Grado — Sección {c.seccion}
                         </p>
                         <p className="text-[12px] text-on-surface-variant">
-                          {c.alumnos_count || 32} estudiantes matriculados
+                          {c.alumnos_count ?? 0} estudiantes matriculados
                         </p>
                       </div>
                     </div>

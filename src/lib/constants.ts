@@ -14,6 +14,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: 'Comunicados', href: '/admin/communications', icon: 'bullhorn' },
   { label: 'Reportes', href: '/admin/reports', icon: 'file-chart-line' },
   { label: 'Biblioteca', href: '/admin/library', icon: 'book-open' },
+  { label: 'Configuración', href: '/admin/settings', icon: 'settings' },
   { label: 'Mi Perfil', href: '/admin/profile', icon: 'user-cog' },
 ];
 

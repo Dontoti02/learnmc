@@ -30,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`${inter.variable} light`}>
+    <html lang="es" className={`${inter.variable} light`} suppressHydrationWarning>
       <head>
         {/* Material Symbols Icons */}
         <link
@@ -143,7 +143,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="bg-surface text-on-surface antialiased">
+      <body className="bg-surface text-on-surface antialiased" suppressHydrationWarning>
         {children}
       </body>
     </html>

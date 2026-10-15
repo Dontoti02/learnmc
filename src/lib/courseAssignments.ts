@@ -156,6 +156,27 @@ export async function createCourseAssignment(assignment: {
       console.warn('Error sincronizando docentes.cursos:', e);
     }
 
+    // Consultar cantidad real de alumnos en la sección
+    let realCount = 0;
+    try {
+      const { data: sec } = await supabase
+        .from('grados_secciones')
+        .select('alumnos_count')
+        .eq('grado', assignment.grado)
+        .eq('seccion', assignment.seccion)
+        .maybeSingle();
+      if (sec?.alumnos_count) {
+        realCount = sec.alumnos_count;
+      } else {
+        const { count } = await supabase
+          .from('estudiantes')
+          .select('id', { count: 'exact', head: true })
+          .eq('grado', assignment.grado)
+          .eq('seccion', assignment.seccion);
+        realCount = count || 0;
+      }
+    } catch (e) {}
+
     const newId = dbData?.id || `assign-${Date.now()}`;
     const newAssignment: CourseAssignment = {
       id: newId,
@@ -167,7 +188,7 @@ export async function createCourseAssignment(assignment: {
       grado: assignment.grado,
       seccion: assignment.seccion,
       turno: assignment.turno,
-      alumnos_count: 32,
+      alumnos_count: realCount,
       creado_en: new Date().toISOString()
     };
 

@@ -36,6 +36,7 @@ const navIcons: Record<string, string> = {
   'file-chart-line': 'assessment',
   'book-open': 'menu_book',
   'user-cog': 'manage_accounts',
+  settings: 'settings',
 };
 
 export default function Sidebar({ navItems, role, userName = 'Usuario' }: SidebarProps) {

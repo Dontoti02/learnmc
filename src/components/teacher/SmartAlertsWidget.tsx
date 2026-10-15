@@ -29,6 +29,53 @@ export default function SmartAlertsWidget({ teacherId, onRefreshStats }: SmartAl
     seccion: 'B'
   });
 
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailNotice, setEmailNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const handleSendEmailNotification = async (alertItem: SmartAlert) => {
+    try {
+      setSendingEmail(true);
+      setEmailNotice(null);
+
+      let docName = '';
+      if (typeof window !== 'undefined') {
+        const raw = localStorage.getItem('session_user');
+        if (raw) {
+          try {
+            docName = JSON.parse(raw).nombre || '';
+          } catch {}
+        }
+      }
+
+      const res = await fetch('/api/alerts/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: alertItem.estudiante_id,
+          studentName: alertItem.estudiante_nombre,
+          tipo_alerta: alertItem.tipo_alerta,
+          detalle: alertItem.detalle,
+          nivel: alertItem.nivel,
+          curso: alertItem.curso,
+          grado: alertItem.grado,
+          seccion: alertItem.seccion,
+          docenteNombre: docName,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setEmailNotice({ type: 'success', message: data.message });
+      } else {
+        setEmailNotice({ type: 'error', message: data.error || 'No se pudo enviar el correo de alerta.' });
+      }
+    } catch (err: any) {
+      setEmailNotice({ type: 'error', message: err.message || 'Error al conectar con el servidor.' });
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
   const loadAlerts = async () => {
     try {
       setLoading(true);
@@ -375,22 +422,51 @@ export default function SmartAlertsWidget({ teacherId, onRefreshStats }: SmartAl
                 <label className="text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Diagnóstico</label>
                 <p className="text-body-sm text-on-surface">{selectedAlertForDetail.detalle}</p>
               </div>
+
+              {/* Email Notification Status */}
+              {emailNotice && (
+                <div className={`p-3 rounded-lg text-[13px] flex items-start gap-2 border ${
+                  emailNotice.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                }`}>
+                  <span className="material-symbols-outlined text-[18px] flex-shrink-0">
+                    {emailNotice.type === 'success' ? 'check_circle' : 'error'}
+                  </span>
+                  <span>{emailNotice.message}</span>
+                </div>
+              )}
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-surface-container-highest">
               <button
-                onClick={() => setSelectedAlertForDetail(null)}
-                className="px-4 py-2 border border-outline-variant rounded-lg text-body-sm text-on-surface hover:bg-surface-container-low"
+                type="button"
+                onClick={() => handleSendEmailNotification(selectedAlertForDetail)}
+                disabled={sendingEmail}
+                className="px-3.5 py-2 bg-primary/10 text-primary hover:bg-primary/20 rounded-lg text-body-sm font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                title="Enviar notificación por correo institucional al estudiante"
               >
-                Cerrar
+                <span className="material-symbols-outlined text-[18px]">
+                  {sendingEmail ? 'hourglass_top' : 'outgoing_mail'}
+                </span>
+                <span>{sendingEmail ? 'Enviando correo...' : 'Notificar por Correo'}</span>
               </button>
-              <button
-                onClick={() => handleResolveAlert(selectedAlertForDetail.id)}
-                className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-body-sm font-medium hover:bg-emerald-700 flex items-center gap-1.5 shadow-sm"
-              >
-                <span className="material-symbols-outlined text-[16px]">done_all</span>
-                Marcar como Atendida
-              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => { setSelectedAlertForDetail(null); setEmailNotice(null); }}
+                  className="px-4 py-2 border border-outline-variant rounded-lg text-body-sm text-on-surface hover:bg-surface-container-low cursor-pointer"
+                >
+                  Cerrar
+                </button>
+                <button
+                  onClick={() => handleResolveAlert(selectedAlertForDetail.id)}
+                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-body-sm font-medium hover:bg-emerald-700 flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">done_all</span>
+                  Marcar como Atendida
+                </button>
+              </div>
             </div>
           </div>
         </div>
