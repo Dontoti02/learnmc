@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { getCourseAssignments } from '@/lib/courseAssignments';
 
 interface TeacherSession {
   id: string;
@@ -70,21 +71,48 @@ export default function TeacherGradesPage() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState({ text: '', type: '' });
 
-  // Fetch sections assigned to teacher
-  const loadSections = async (docenteId: string) => {
+  const [availableCourses, setAvailableCourses] = useState<string[]>([]);
+
+  // Fetch sections assigned to teacher (both homeroom and assigned courses)
+  const loadSections = async (docenteId: string, parsedTeacher?: TeacherSession) => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('grados_secciones')
         .select('id, grado, seccion, turno, alumnos_count')
         .eq('docente_id', docenteId)
         .order('grado')
         .order('seccion');
 
-      if (error) throw error;
+      const { data: assignedCourses } = await getCourseAssignments(docenteId);
 
-      const mySections: MySection[] = data || [];
+      const sectionMap = new Map<string, MySection>();
+      (data || []).forEach(s => sectionMap.set(`${s.grado}-${s.seccion}`, s));
+      (assignedCourses || []).forEach(ac => {
+        const key = `${ac.grado}-${ac.seccion}`;
+        if (!sectionMap.has(key)) {
+          sectionMap.set(key, {
+            id: ac.id,
+            grado: ac.grado,
+            seccion: ac.seccion,
+            turno: ac.turno || 'Mañana',
+            alumnos_count: ac.alumnos_count || 30
+          });
+        }
+      });
+
+      const mySections: MySection[] = Array.from(sectionMap.values());
       setSections(mySections);
+
+      const combinedCourses = Array.from(new Set([
+        ...(parsedTeacher?.cursos || teacher?.cursos || []),
+        ...assignedCourses.map(ac => ac.curso_nombre)
+      ])).filter(Boolean);
+
+      setAvailableCourses(combinedCourses);
+      if (combinedCourses.length > 0) {
+        setSelectedCourse(prev => prev || combinedCourses[0]);
+      }
 
       if (mySections.length > 0) {
         setSelectedSection(`${mySections[0].grado}-${mySections[0].seccion}`);
@@ -107,7 +135,7 @@ export default function TeacherGradesPage() {
         if (parsed.cursos && parsed.cursos.length > 0) {
           setSelectedCourse(parsed.cursos[0]);
         }
-        loadSections(parsed.id);
+        loadSections(parsed.id, parsed);
       } else {
         setLoading(false);
       }
@@ -383,7 +411,7 @@ export default function TeacherGradesPage() {
               value={selectedCourse}
               onChange={(e) => setSelectedCourse(e.target.value)}
             >
-              {teacher?.cursos.map(c => (
+              {(availableCourses.length > 0 ? availableCourses : (teacher?.cursos || [])).map(c => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>

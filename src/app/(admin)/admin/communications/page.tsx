@@ -30,7 +30,7 @@ const EMPTY_FORM = { titulo: '', contenido: '', categoria: 'Académico', destina
 
 export default function CommunicationsPage() {
   const [notices, setNotices] = useState<Notice[]>([]);
-  const [totalPeople, setTotalPeople] = useState(413);
+  const [totalPeople, setTotalPeople] = useState(0);
   const [loading, setLoading] = useState(true);
 
   // Modal states

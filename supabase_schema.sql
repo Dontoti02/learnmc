@@ -282,7 +282,15 @@ alter table public.administradores add column if not exists contrasena text defa
 -- Ejecuta este bloque en el Editor SQL de Supabase si experimentas
 -- "new row violates row-level security policy" al subir archivos.
 
+-- Crear buckets si no existen
+insert into storage.buckets (id, name, public) 
+values 
+  ('tareas', 'tareas', true),
+  ('biblioteca', 'biblioteca', true) 
+on conflict (id) do update set public = true;
+
 -- Crear política de acceso total para storage.objects (Desarrollo/Demo)
+drop policy if exists "Permitir todo en storage.objects" on storage.objects;
 create policy "Permitir todo en storage.objects" 
 on storage.objects 
 for all 
@@ -314,4 +322,60 @@ insert into public.cursos (nombre, descripcion, estado) values
 ('Ciencias Sociales', 'Estudio de procesos históricos y sociales', 'Activo'),
 ('Religion', 'Educación religiosa', 'Activo')
 on conflict (nombre) do nothing;
+
+-- ==========================================
+-- TABLA DE ASIGNACIONES DE CURSOS A DOCENTES
+-- ==========================================
+create table if not exists public.curso_asignaciones (
+  id uuid default uuid_generate_v4() primary key,
+  curso_id uuid references public.cursos(id) on delete set null,
+  curso_nombre text not null,
+  docente_id text references public.docentes(id) on delete cascade not null,
+  grado text not null,
+  seccion text not null,
+  turno text default 'Mañana' check (turno in ('Mañana', 'Tarde')),
+  creado_en timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.curso_asignaciones disable row level security;
+
+-- Insertar asignaciones de cursos por defecto
+insert into public.curso_asignaciones (curso_nombre, docente_id, grado, seccion, turno) values
+('Matemáticas', '45892301', '4°', 'B', 'Mañana'),
+('Matemáticas', '45892301', '5°', 'A', 'Mañana'),
+('Matemáticas', '45892301', '3°', 'C', 'Tarde'),
+('Comunicación', '12948573', '2°', 'A', 'Mañana'),
+('Ciencia y tecnología', '74839201', '3°', 'C', 'Tarde'),
+('Ciencias Sociales', '38201947', '5°', 'A', 'Mañana'),
+('Ciencias Sociales', '38201947', '1°', 'B', 'Mañana')
+on conflict do nothing;
+
+-- ==========================================
+-- TABLA DE ALERTAS INTELIGENTES (PERSISTENCIA Y SEGUIMIENTO)
+-- ==========================================
+create table if not exists public.alertas_inteligentes (
+  id uuid default uuid_generate_v4() primary key,
+  estudiante_id text references public.estudiantes(id) on delete cascade not null,
+  estudiante_nombre text not null,
+  tipo_alerta text not null check (tipo_alerta in ('Bajo rendimiento', 'Inasistencias', 'Tareas pendientes', 'Riesgo académico')),
+  detalle text not null,
+  nivel text default 'Medio' check (nivel in ('Alto', 'Medio', 'Bajo')),
+  curso text,
+  grado text not null,
+  seccion text not null,
+  docente_id text references public.docentes(id) on delete set null,
+  estado text default 'Activa' check (estado in ('Activa', 'Revisada', 'Resuelta')),
+  creado_en timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.alertas_inteligentes disable row level security;
+
+-- Insertar alertas iniciales de demostración
+insert into public.alertas_inteligentes (estudiante_id, estudiante_nombre, tipo_alerta, detalle, nivel, curso, grado, seccion, docente_id) values
+('72384910', 'Camila Vargas Flores', 'Bajo rendimiento', 'Promedio menor a 11 en Matemática (11.0) y Ciencias (10.0)', 'Alto', 'Matemáticas', '3°', 'C', '45892301'),
+('75920384', 'Mateo Rojas Silva', 'Inasistencias', '5 inasistencias en el último mes', 'Medio', 'Matemáticas', '5°', 'A', '45892301'),
+('74839201', 'Valeria Torres Mendez', 'Tareas pendientes', '3 tareas sin entregar en Problemas de Ecuaciones Cuadráticas', 'Medio', 'Matemáticas', '4°', 'B', '45892301'),
+('72384910', 'Camila Vargas Flores', 'Bajo rendimiento', 'Promedio de 10.0 en Ciencias', 'Alto', 'Ciencia y tecnología', '3°', 'C', '74839201'),
+('75920384', 'Mateo Rojas Silva', 'Inasistencias', '4 inasistencias en el último mes', 'Medio', 'Ciencias Sociales', '5°', 'A', '38201947')
+on conflict do nothing;
 

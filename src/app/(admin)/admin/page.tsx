@@ -75,7 +75,7 @@ export default function AdminDashboardPage() {
           .select('estado')
           .eq('fecha', todayStr);
 
-        let attPct = 94; // fallback default
+        let attPct = 0;
         if (attendanceData && attendanceData.length > 0) {
           const presents = attendanceData.filter(a => a.estado === 'P' || a.estado === 'T').length;
           attPct = Math.round((presents / attendanceData.length) * 100);

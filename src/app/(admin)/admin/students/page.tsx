@@ -106,6 +106,27 @@ export default function StudentsPage() {
   const [editError, setEditError] = useState('');
   const [editSubmitting, setEditSubmitting] = useState(false);
 
+  // Import from Excel Modal state
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importStep, setImportStep] = useState<'upload' | 'preview' | 'result'>('upload');
+  const [parsedPreview, setParsedPreview] = useState<{
+    id: string;
+    nombre: string;
+    email: string;
+    grado: string;
+    seccion: string;
+    estado: string;
+    contrasena: string;
+  }[]>([]);
+  const [parseWarnings, setParseWarnings] = useState<string[]>([]);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    success: number;
+    error: number;
+    messages: string[];
+  } | null>(null);
+
   // Fetch students from Supabase
   const loadStudents = async () => {
     try {
@@ -233,12 +254,85 @@ export default function StudentsPage() {
     }
   };
 
-  const handleExcelImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Descargar plantilla Excel oficial para importación masiva
+  const handleDownloadTemplate = () => {
+    const wb = XLSX.utils.book_new();
+
+    const headers = [
+      'DNI',
+      'Apellidos y Nombres',
+      'Grado',
+      'Seccion',
+      'Correo Institucional',
+      'Estado'
+    ];
+
+    const sampleRows = [
+      headers,
+      ['74839201', 'Torres Mendez, Valeria', '4°', 'B', 'valeria.torres@iemc.edu.pe', 'Activo'],
+      ['75920384', 'Rojas Silva, Mateo', '5°', 'A', 'mateo.rojas@iemc.edu.pe', 'Activo'],
+      ['72384910', 'Vargas Flores, Camila', '3°', 'C', 'camila.vargas@iemc.edu.pe', 'Activo'],
+      ['76102938', 'Alvarado Castillo, Diego', '2°', 'A', 'diego.alvarado@iemc.edu.pe', 'Activo'],
+      ['71928374', 'Herrera Quispe, Sofia', '1°', 'B', 'sofia.herrera@iemc.edu.pe', 'Activo']
+    ];
+
+    const ws = XLSX.utils.aoa_to_sheet(sampleRows);
+
+    ws['!cols'] = [
+      { wch: 14 },
+      { wch: 32 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 32 },
+      { wch: 14 }
+    ];
+
+    XLSX.utils.book_append_sheet(wb, ws, 'Plantilla Estudiantes');
+    XLSX.writeFile(wb, 'plantilla_importar_estudiantes_iemc.xlsx');
+  };
+
+  // Exportar estudiantes filtrados a Excel
+  const handleExportExcel = () => {
+    if (filteredStudents.length === 0) {
+      alert('No hay estudiantes para exportar.');
+      return;
+    }
+
+    const dataToExport = filteredStudents.map(s => ({
+      'DNI': s.id,
+      'Apellidos y Nombres': s.nombre,
+      'Grado': s.grado,
+      'Sección': s.seccion,
+      'Correo Institucional': s.email,
+      'Estado': s.estado,
+      'Contraseña': s.contrasena || '123456'
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(dataToExport);
+
+    ws['!cols'] = [
+      { wch: 14 },
+      { wch: 32 },
+      { wch: 10 },
+      { wch: 10 },
+      { wch: 32 },
+      { wch: 12 },
+      { wch: 14 }
+    ];
+
+    XLSX.utils.book_append_sheet(wb, ws, 'Estudiantes');
+    XLSX.writeFile(wb, `directorio_estudiantes_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+
+  // Procesar archivo Excel cargado en el modal de importación
+  const handleExcelFileChange = async (e: React.ChangeEvent<HTMLInputElement> | { target: { files: FileList | null } }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    e.target.value = '';
-    setLoading(true);
+    setImportFile(file);
+    setImportLoading(true);
+    setParseWarnings([]);
 
     try {
       const data = await file.arrayBuffer();
@@ -248,201 +342,202 @@ export default function StudentsPage() {
       const rows = XLSX.utils.sheet_to_json<any>(worksheet);
 
       if (rows.length === 0) {
-        alert('El archivo de Excel está vacío.');
-        setLoading(false);
+        alert('El archivo de Excel seleccionado está vacío.');
+        setImportLoading(false);
         return;
       }
 
-      let successCount = 0;
-      let errorCount = 0;
-      const errorsList: string[] = [];
-
-      // Check headers from first row
-      const sampleRow = rows[0];
-      const foundHeaders = Object.keys(sampleRow);
+      const parsed: typeof parsedPreview = [];
+      const warnings: string[] = [];
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
+        let rawDni = '';
         let rawNombre = '';
         let rawGrado = '';
         let rawSeccion = '';
+        let rawEmail = '';
+        let rawEstado = 'Activo';
 
         for (const key of Object.keys(row)) {
           const normKey = key.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-          if (normKey.includes('nombre') || normKey.includes('alumno') || normKey.includes('estudiante')) {
-            rawNombre = String(row[key]);
+          if (normKey === 'dni' || normKey === 'id' || normKey.includes('documento') || normKey.includes('identificacion')) {
+            rawDni = String(row[key]).trim();
+          } else if (normKey.includes('nombre') || normKey.includes('alumno') || normKey.includes('estudiante') || normKey.includes('apellido')) {
+            rawNombre = String(row[key]).trim();
           } else if (normKey.includes('grado') && normKey.includes('seccion')) {
-            // Merged column e.g., "grado y seccion"
-            rawGrado = String(row[key]);
-            rawSeccion = ''; // will split below
-          } else if (normKey.includes('grado')) {
-            rawGrado = String(row[key]);
-          } else if (normKey.includes('seccion')) {
-            rawSeccion = String(row[key]);
+            rawGrado = String(row[key]).trim();
+          } else if (normKey.includes('grado') || normKey.includes('ano') || normKey.includes('nivel')) {
+            rawGrado = String(row[key]).trim();
+          } else if (normKey.includes('seccion') || normKey.includes('aula') || normKey.includes('grupo')) {
+            rawSeccion = String(row[key]).trim();
+          } else if (normKey.includes('correo') || normKey.includes('email')) {
+            rawEmail = String(row[key]).trim();
+          } else if (normKey.includes('estado')) {
+            rawEstado = String(row[key]).trim();
           }
         }
 
-        // If seccion is missing, check if rawGrado contains both grade and section (e.g. "1A", "1°A")
+        // Si grado y sección vinieron combinados (ej. "4° B" o "4B")
         if (rawGrado && (!rawSeccion || rawGrado === rawSeccion)) {
           const cleanGradoSeccion = rawGrado.trim().toUpperCase().replace(/\s+/g, '');
           const digitMatch = cleanGradoSeccion.match(/[1-5]/);
           const letterMatch = cleanGradoSeccion.match(/[A-Z]/);
-          if (digitMatch) {
-            rawGrado = `${digitMatch[0]}°`;
-          }
-          if (letterMatch) {
-            rawSeccion = letterMatch[0];
-          }
+          if (digitMatch) rawGrado = `${digitMatch[0]}°`;
+          if (letterMatch) rawSeccion = letterMatch[0];
         }
 
         if (!rawNombre || !rawGrado || !rawSeccion) {
-          const missingCols = [];
-          if (!rawNombre) missingCols.push('Nombre');
-          if (!rawGrado) missingCols.push('Grado');
-          if (!rawSeccion) missingCols.push('Sección');
-          const errorMsg = `Fila ${i + 1} omitida: Faltan columnas [${missingCols.join(', ')}]. Columnas en Excel: [${Object.keys(row).join(', ')}]`;
-          console.warn(errorMsg);
-          if (errorsList.length < 5) errorsList.push(errorMsg);
-          errorCount++;
+          const missing = [];
+          if (!rawNombre) missing.push('Nombre');
+          if (!rawGrado) missing.push('Grado');
+          if (!rawSeccion) missing.push('Sección');
+          warnings.push(`Fila ${i + 2}: Omitida por faltar [${missing.join(', ')}]`);
           continue;
         }
 
-        const nombreVal = rawNombre.trim();
         let gradoVal = rawGrado.trim();
         if (!gradoVal.includes('°')) {
           const firstChar = gradoVal.charAt(0);
           if (['1','2','3','4','5'].includes(firstChar)) {
             gradoVal = `${firstChar}°`;
-          } else if (gradoVal.toLowerCase().includes('prim')) {
-            gradoVal = '1°';
-          } else if (gradoVal.toLowerCase().includes('seg')) {
-            gradoVal = '2°';
-          } else if (gradoVal.toLowerCase().includes('ter')) {
-            gradoVal = '3°';
-          } else if (gradoVal.toLowerCase().includes('cua')) {
-            gradoVal = '4°';
-          } else if (gradoVal.toLowerCase().includes('qui')) {
-            gradoVal = '5°';
           } else {
             gradoVal = '1°';
           }
         }
 
-        const seccionVal = rawSeccion.trim().toUpperCase().charAt(0);
-        const studentId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2) + Date.now().toString(36);
-        
-        // Autogenerate email in format "nombre.apellido@iemc.edu.pe" from "APELLIDOS, NOMBRES"
-        const nameParts = nombreVal.split(',');
-        let firstNames = '';
-        let lastNames = '';
-        if (nameParts.length >= 2) {
-          lastNames = nameParts[0].trim();
-          firstNames = nameParts[1].trim();
-        } else {
-          lastNames = nombreVal.trim();
+        const seccionVal = rawSeccion.trim().toUpperCase().charAt(0) || 'A';
+
+        let dniVal = rawDni.replace(/[^0-9]/g, '');
+        if (!dniVal || dniVal.length < 5) {
+          dniVal = Math.floor(70000000 + Math.random() * 9999999).toString();
         }
 
-        const cleanFirst = firstNames.toLowerCase()
-          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-z0-9]/g, "").split(/\s+/).filter(Boolean)[0] || 'estudiante';
-        const cleanLast = lastNames.toLowerCase()
-          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-z0-9]/g, "").split(/\s+/).filter(Boolean)[0] || 'estudiante';
+        let emailVal = rawEmail;
+        if (!emailVal || !emailVal.includes('@')) {
+          const nameParts = rawNombre.split(',');
+          let firstNames = '';
+          let lastNames = '';
+          if (nameParts.length >= 2) {
+            lastNames = nameParts[0].trim();
+            firstNames = nameParts[1].trim();
+          } else {
+            const tokens = rawNombre.split(/\s+/);
+            lastNames = tokens[0] || 'alumno';
+            firstNames = tokens.slice(1).join(' ') || 'estudiante';
+          }
 
-        let emailVal = `${cleanFirst}.${cleanLast}@iemc.edu.pe`;
+          const cleanFirst = firstNames.toLowerCase()
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]/g, "").split(/\s+/).filter(Boolean)[0] || 'alumno';
+          const cleanLast = lastNames.toLowerCase()
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]/g, "").split(/\s+/).filter(Boolean)[0] || 'cortes';
 
-        const initials = nombreVal.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'ES';
-        const colors = [
-          'bg-primary-fixed text-primary',
-          'bg-secondary-fixed text-secondary',
-          'bg-tertiary-fixed text-tertiary',
-          'bg-surface-container-high text-on-surface-variant'
-        ];
-        const hash = nombreVal.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        const colorVal = colors[hash % colors.length];
-        const contrasenaVal = Math.floor(100000 + Math.random() * 900000).toString();
+          const suffix = Math.floor(10 + Math.random() * 90);
+          emailVal = `${cleanFirst}.${cleanLast}${suffix}@iemc.edu.pe`;
+        }
 
-        const payload: Record<string, any> = {
-          id: studentId,
-          nombre: nombreVal,
+        parsed.push({
+          id: dniVal,
+          nombre: rawNombre,
           email: emailVal,
           grado: gradoVal,
           seccion: seccionVal,
-          estado: 'Activo',
-          iniciales: initials,
-          color: colorVal,
-          contrasena: contrasenaVal
-        };
+          estado: ['Activo', 'Inactivo', 'Graduado'].includes(rawEstado) ? rawEstado : 'Activo',
+          contrasena: Math.floor(100000 + Math.random() * 900000).toString()
+        });
+      }
 
-        let { error: insertErr } = await supabase
-          .from('estudiantes')
-          .insert([payload]);
+      setParsedPreview(parsed);
+      setParseWarnings(warnings);
+      setImportStep('preview');
+    } catch (err: any) {
+      console.error('Error al parsear archivo Excel:', err);
+      alert('Error al leer el archivo Excel. Verifica el formato e intenta nuevamente.');
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
+  // Confirmar la inserción masiva a Supabase
+  const handleConfirmImport = async () => {
+    if (parsedPreview.length === 0) return;
+
+    setImportLoading(true);
+    let successCount = 0;
+    let errorCount = 0;
+    const errorsList: string[] = [];
+
+    const colors = [
+      'bg-primary-fixed text-primary',
+      'bg-secondary-fixed text-secondary',
+      'bg-tertiary-fixed text-tertiary',
+      'bg-surface-container-high text-on-surface-variant'
+    ];
+
+    for (let i = 0; i < parsedPreview.length; i++) {
+      const p = parsedPreview[i];
+      const initials = p.nombre.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'ES';
+      const hash = p.nombre.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+      const colorVal = colors[hash % colors.length];
+
+      const payload: Record<string, any> = {
+        id: p.id,
+        nombre: p.nombre,
+        email: p.email,
+        grado: p.grado,
+        seccion: p.seccion,
+        estado: p.estado,
+        iniciales: initials,
+        color: colorVal,
+        contrasena: p.contrasena
+      };
+
+      try {
+        const { error: insertErr } = await supabase.from('estudiantes').insert([payload]);
 
         if (insertErr) {
-          let errMsg = getSupabaseErrorMessage(insertErr);
-          console.error(`Error al insertar fila ${i + 1}:`, insertErr);
-
-          // Retry for unique email violation (code 23505) by appending random digits
-          if (insertErr.code === '23505' && errMsg.toLowerCase().includes('email')) {
-            const randomSuffix = Math.floor(10 + Math.random() * 90);
-            const alternateEmail = `${cleanFirst}.${cleanLast}${randomSuffix}@iemc.edu.pe`;
-            payload.email = alternateEmail;
-            
-            const { error: retryEmailErr } = await supabase
-              .from('estudiantes')
-              .insert([payload]);
-
-            if (retryEmailErr) {
-              const retryMsg = getSupabaseErrorMessage(retryEmailErr);
-              if (errorsList.length < 5) errorsList.push(`Fila ${i + 1} (${nombreVal}): ${retryMsg}`);
-              errorCount++;
-            } else {
+          if (insertErr.code === '23505') {
+            const randomSuffix = Math.floor(100 + Math.random() * 900);
+            payload.id = `${p.id}-${randomSuffix}`;
+            payload.email = p.email.replace('@', `${randomSuffix}@`);
+            const { error: retryErr } = await supabase.from('estudiantes').insert([payload]);
+            if (!retryErr) {
               successCount++;
+              continue;
             }
-            continue;
           }
 
-          // Check for contrasena missing column retry
-          if (
-            insertErr.code === '42703' ||
-            (errMsg.toLowerCase().includes('contrasena') && errMsg.toLowerCase().includes('column'))
-          ) {
-            const { contrasena: _removed, ...payloadWithoutPwd } = payload;
-            const { error: retryErr } = await supabase
-              .from('estudiantes')
-              .insert([payloadWithoutPwd]);
-            if (retryErr) {
-              const retryMsg = getSupabaseErrorMessage(retryErr);
-              if (errorsList.length < 5) errorsList.push(`Fila ${i + 1} (${nombreVal}): ${retryMsg}`);
-              errorCount++;
-            } else {
+          const errMsg = getSupabaseErrorMessage(insertErr);
+          if (insertErr.code === '42703' || errMsg.toLowerCase().includes('contrasena')) {
+            const { contrasena: _noPwd, ...cleanPayload } = payload;
+            const { error: noPwdErr } = await supabase.from('estudiantes').insert([cleanPayload]);
+            if (!noPwdErr) {
               successCount++;
+              continue;
             }
-            continue;
           }
 
-          if (errorsList.length < 5) errorsList.push(`Fila ${i + 1} (${nombreVal}): ${errMsg}`);
           errorCount++;
+          if (errorsList.length < 5) errorsList.push(`${p.nombre}: ${errMsg}`);
         } else {
           successCount++;
         }
+      } catch (err: any) {
+        errorCount++;
+        if (errorsList.length < 5) errorsList.push(`${p.nombre}: ${err.message || err}`);
       }
-
-      await loadStudents();
-      
-      let summaryAlert = `Importación completada:\n- ${successCount} estudiantes importados con éxito.\n- ${errorCount} filas omitidas o con errores.`;
-      if (errorsList.length > 0) {
-        summaryAlert += `\n\nErrores encontrados (primeros 5):\n${errorsList.join('\n')}`;
-      }
-      summaryAlert += `\n\nColumnas identificadas en Excel: [${foundHeaders.join(', ')}]`;
-      
-      alert(summaryAlert);
-    } catch (err: any) {
-      console.error('Error al procesar el archivo Excel:', err);
-      alert(`Error al procesar el archivo de Excel: ${err.message || err}`);
-    } finally {
-      setLoading(false);
     }
+
+    await loadStudents();
+    setImportResult({
+      success: successCount,
+      error: errorCount,
+      messages: errorsList
+    });
+    setImportStep('result');
+    setImportLoading(false);
   };
 
   const handleOpenRegister = () => {
@@ -595,18 +690,27 @@ export default function StudentsPage() {
           <p className="text-body-md font-body-md text-on-surface-variant mt-1">Gestiona matrículas, perfiles académicos y registros administrativos.</p>
         </div>
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 px-4 py-2 border border-outline-variant rounded-lg text-on-surface hover:bg-surface-container-low transition-colors text-label-md font-label-md cursor-pointer">
+          <button 
+            onClick={() => {
+              setIsImportModalOpen(true);
+              setImportStep('upload');
+              setImportFile(null);
+              setParsedPreview([]);
+              setParseWarnings([]);
+              setImportResult(null);
+            }}
+            className="flex items-center gap-2 px-4 py-2 border border-emerald-600/30 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800 rounded-lg transition-colors text-label-md font-semibold cursor-pointer shadow-xs active:scale-95"
+            title="Importar estudiantes desde archivo Excel"
+          >
             <span className="material-symbols-outlined text-[18px]">upload_file</span>
             <span>Importar Excel</span>
-            <input
-              type="file"
-              accept=".xlsx, .xls"
-              onChange={handleExcelImport}
-              className="hidden"
-            />
-          </label>
-          <button className="flex items-center gap-2 px-4 py-2 border border-outline-variant rounded-lg text-on-surface hover:bg-surface-container-low transition-colors text-label-md font-label-md">
-            <span className="material-symbols-outlined text-[18px]">download</span>Exportar CSV
+          </button>
+          <button 
+            onClick={handleExportExcel}
+            className="flex items-center gap-2 px-4 py-2 border border-outline-variant rounded-lg text-on-surface hover:bg-surface-container-low transition-colors text-label-md font-label-md active:scale-95"
+            title="Exportar lista de estudiantes a Excel"
+          >
+            <span className="material-symbols-outlined text-[18px]">download</span>Exportar Excel
           </button>
           <button 
             onClick={handleOpenRegister}
@@ -1144,6 +1248,270 @@ export default function StudentsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL DE IMPORTACIÓN DESDE EXCEL */}
+      {isImportModalOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface-container-lowest border border-surface-container-highest rounded-2xl w-full max-w-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-5 border-b border-surface-container-highest bg-surface-bright flex items-center justify-between sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center font-bold">
+                  <span className="material-symbols-outlined text-[24px]">description</span>
+                </div>
+                <div>
+                  <h3 className="text-headline-md font-headline-md text-on-surface font-bold">
+                    Importar Estudiantes desde Excel
+                  </h3>
+                  <p className="text-body-sm text-on-surface-variant">
+                    Carga masiva de matrícula mediante hoja de cálculo .xlsx
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsImportModalOpen(false)}
+                className="text-on-surface-variant hover:text-on-surface p-1 rounded-full hover:bg-surface-container transition-colors"
+              >
+                <span className="material-symbols-outlined text-[22px]">close</span>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto space-y-6">
+              {/* STEP 1: DESCARGAR PLANTILLA OFICIAL */}
+              <div className="p-4.5 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="material-symbols-outlined text-emerald-600 text-[26px] mt-0.5">download_for_offline</span>
+                  <div>
+                    <h4 className="text-body-md font-bold text-emerald-900 dark:text-emerald-200">
+                      Plantilla Oficial de Excel (.xlsx)
+                    </h4>
+                    <p className="text-[13px] text-emerald-700/90 dark:text-emerald-300/80 mt-0.5 max-w-md">
+                      Descarga este archivo preformateado con las cabeceras requeridas y datos de ejemplo para rellenarlo fácilmente.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleDownloadTemplate}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-body-sm font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 flex-shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[18px]">download</span>
+                  Descargar Plantilla
+                </button>
+              </div>
+
+              {/* GUÍA DE COLUMNAS REQUERIDAS */}
+              <div className="bg-surface-bright rounded-xl border border-surface-container-highest p-4">
+                <h5 className="text-[12px] font-bold text-on-surface-variant uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">info</span>
+                  Estructura y Columnas Admitidas
+                </h5>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[12px] border-collapse">
+                    <thead>
+                      <tr className="border-b border-surface-container-highest text-on-surface-variant">
+                        <th className="py-1.5 px-2 font-semibold">Columna</th>
+                        <th className="py-1.5 px-2 font-semibold">Ejemplo</th>
+                        <th className="py-1.5 px-2 font-semibold">Obligatorio</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-surface-container-highest/60 text-on-surface">
+                      <tr>
+                        <td className="py-1.5 px-2 font-mono font-semibold text-primary">DNI / ID</td>
+                        <td className="py-1.5 px-2">74839201</td>
+                        <td className="py-1.5 px-2 text-on-surface-variant">Opcional (se autogenera si falta)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 px-2 font-mono font-semibold text-primary">Apellidos y Nombres</td>
+                        <td className="py-1.5 px-2">Torres Mendez, Valeria</td>
+                        <td className="py-1.5 px-2 text-emerald-600 font-semibold">Obligatorio</td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 px-2 font-mono font-semibold text-primary">Grado</td>
+                        <td className="py-1.5 px-2">1° al 5° (ej. 4°)</td>
+                        <td className="py-1.5 px-2 text-emerald-600 font-semibold">Obligatorio</td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 px-2 font-mono font-semibold text-primary">Seccion</td>
+                        <td className="py-1.5 px-2">A, B, C, D</td>
+                        <td className="py-1.5 px-2 text-emerald-600 font-semibold">Obligatorio</td>
+                      </tr>
+                      <tr>
+                        <td className="py-1.5 px-2 font-mono font-semibold text-primary">Correo Institucional</td>
+                        <td className="py-1.5 px-2">v.torres@iemc.edu.pe</td>
+                        <td className="py-1.5 px-2 text-on-surface-variant">Opcional (se autogenera)</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* STEP 2: ZONA DE CARGA DEL ARCHIVO (SUBIR O ARRASTRAR) */}
+              {importStep === 'upload' && (
+                <div>
+                  <label className="border-2 border-dashed border-surface-container-highest hover:border-emerald-500 bg-surface-bright rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all hover:bg-emerald-50/20 group">
+                    <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                      <span className="material-symbols-outlined text-[32px]">cloud_upload</span>
+                    </div>
+                    <p className="text-body-md font-bold text-on-surface">
+                      Haz clic para seleccionar o arrastra tu archivo Excel aquí
+                    </p>
+                    <p className="text-body-sm text-on-surface-variant mt-1">
+                      Archivos compatibles: <span className="font-semibold text-emerald-600">.xlsx</span> o <span className="font-semibold text-emerald-600">.xls</span>
+                    </p>
+                    <input
+                      type="file"
+                      accept=".xlsx, .xls"
+                      onChange={handleExcelFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* STEP 3: VISTA PREVIA DE DATOS ANTES DE IMPORTAR */}
+              {importStep === 'preview' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl">
+                    <div className="flex items-center gap-2.5">
+                      <span className="material-symbols-outlined text-emerald-600 text-[22px]">check_circle</span>
+                      <div>
+                        <p className="text-body-sm font-bold text-emerald-900 dark:text-emerald-200">
+                          {parsedPreview.length} estudiantes listos para importar
+                        </p>
+                        <p className="text-[12px] text-emerald-700 dark:text-emerald-300">
+                          Archivo: {importFile?.name}
+                        </p>
+                      </div>
+                    </div>
+                    <label className="px-3 py-1.5 border border-emerald-300 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:text-emerald-300 rounded-lg text-[12px] font-semibold cursor-pointer">
+                      Cambiar Archivo
+                      <input
+                        type="file"
+                        accept=".xlsx, .xls"
+                        onChange={handleExcelFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {parseWarnings.length > 0 && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-[12px] space-y-1">
+                      <p className="font-bold flex items-center gap-1 text-[13px]">
+                        <span className="material-symbols-outlined text-[16px]">warning</span>
+                        Advertencias detectadas:
+                      </p>
+                      {parseWarnings.slice(0, 3).map((w, i) => (
+                        <p key={i}>• {w}</p>
+                      ))}
+                      {parseWarnings.length > 3 && (
+                        <p className="italic">Y {parseWarnings.length - 3} advertencias más...</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Tabla de previsualización */}
+                  <div className="border border-surface-container-highest rounded-xl overflow-hidden">
+                    <div className="p-2.5 bg-surface-container-low text-label-sm font-semibold text-on-surface flex justify-between items-center">
+                      <span>Vista previa de primeros registros:</span>
+                      <span className="text-[11px] text-on-surface-variant font-normal">Mostrando {Math.min(parsedPreview.length, 5)} de {parsedPreview.length}</span>
+                    </div>
+                    <div className="overflow-x-auto max-h-48">
+                      <table className="w-full text-left text-[12px] border-collapse">
+                        <thead className="bg-surface-container-lowest text-on-surface-variant border-b border-surface-container-highest">
+                          <tr>
+                            <th className="py-2 px-3">DNI</th>
+                            <th className="py-2 px-3">Estudiante</th>
+                            <th className="py-2 px-3">Grado</th>
+                            <th className="py-2 px-3">Sección</th>
+                            <th className="py-2 px-3">Correo</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-surface-container-highest/60">
+                          {parsedPreview.slice(0, 5).map((p, idx) => (
+                            <tr key={idx} className="hover:bg-surface-container-low">
+                              <td className="py-2 px-3 font-mono font-medium">{p.id}</td>
+                              <td className="py-2 px-3 font-semibold text-on-surface">{p.nombre}</td>
+                              <td className="py-2 px-3">{p.grado}</td>
+                              <td className="py-2 px-3 font-bold">{p.seccion}</td>
+                              <td className="py-2 px-3 text-on-surface-variant font-mono">{p.email}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4: RESULTADO DE LA IMPORTACIÓN */}
+              {importStep === 'result' && importResult && (
+                <div className="p-6 bg-surface-bright rounded-2xl border border-surface-container-highest text-center space-y-4">
+                  <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                    <span className="material-symbols-outlined text-[36px]">check_circle</span>
+                  </div>
+                  <div>
+                    <h4 className="text-headline-md font-bold text-on-surface">
+                      ¡Importación Finalizada!
+                    </h4>
+                    <p className="text-body-md text-emerald-700 font-semibold mt-1">
+                      {importResult.success} {importResult.success === 1 ? 'estudiante registrado' : 'estudiantes registrados'} exitosamente
+                    </p>
+                    {importResult.error > 0 && (
+                      <p className="text-body-sm text-rose-600 mt-1">
+                        {importResult.error} registros omitidos o duplicados
+                      </p>
+                    )}
+                  </div>
+
+                  {importResult.messages.length > 0 && (
+                    <div className="text-left p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-[12px] space-y-1 max-h-32 overflow-y-auto">
+                      <p className="font-bold">Detalle de incidencias:</p>
+                      {importResult.messages.map((m, i) => (
+                        <p key={i}>• {m}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-surface-container-highest bg-surface-bright flex items-center justify-between sticky bottom-0">
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(false)}
+                className="px-4 py-2 border border-outline-variant rounded-lg text-body-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors"
+              >
+                {importStep === 'result' ? 'Cerrar' : 'Cancelar'}
+              </button>
+
+              <div className="flex items-center gap-2">
+                {importStep === 'preview' && (
+                  <button
+                    onClick={handleConfirmImport}
+                    disabled={importLoading || parsedPreview.length === 0}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-body-sm font-semibold flex items-center gap-2 shadow-sm transition-all disabled:opacity-50"
+                  >
+                    {importLoading && (
+                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
+                    )}
+                    <span>{importLoading ? 'Importando a BD...' : `Confirmar e Importar (${parsedPreview.length})`}</span>
+                  </button>
+                )}
+
+                {importStep === 'result' && (
+                  <button
+                    onClick={() => setIsImportModalOpen(false)}
+                    className="px-5 py-2 bg-primary text-on-primary rounded-lg text-body-sm font-semibold hover:bg-surface-tint shadow-sm transition-all"
+                  >
+                    Ver Directorio Actualizado
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

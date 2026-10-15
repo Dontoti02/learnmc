@@ -34,6 +34,7 @@ const statusStyle: Record<string, string> = {
   'Aprobado': 'bg-secondary-container/20 text-on-secondary-container',
   'En Riesgo': 'bg-error-container text-on-error-container',
   'Sobresaliente': 'bg-tertiary-fixed text-on-tertiary-fixed-variant',
+  'Sin Registro': 'bg-surface-container text-on-surface-variant',
 };
 
 const gradeColor = (n: number | string) => {
@@ -92,11 +93,16 @@ export default function GradesPage() {
 
     // Calculate dynamic average
     const validGrades = [mathGrade, litGrade, sciGrade, histGrade].filter((n): n is number => typeof n === 'number');
-    const avg = validGrades.length > 0 ? validGrades.reduce((a, b) => a + b, 0) / validGrades.length : 14.0; // fallback default average
+    const hasGrades = validGrades.length > 0;
+    const numAvg = hasGrades ? validGrades.reduce((a, b) => a + b, 0) / validGrades.length : 0;
+    const finalAvg = hasGrades ? Math.round(numAvg * 10) / 10 : '-';
 
-    let status = 'Aprobado';
-    if (avg >= 18) status = 'Sobresaliente';
-    else if (avg < 11) status = 'En Riesgo';
+    let status = 'Sin Registro';
+    if (hasGrades) {
+      if (numAvg >= 18) status = 'Sobresaliente';
+      else if (numAvg < 11) status = 'En Riesgo';
+      else status = 'Aprobado';
+    }
 
     return {
       id: s.id,
@@ -107,7 +113,7 @@ export default function GradesPage() {
       lit: litGrade,
       sci: sciGrade,
       hist: histGrade,
-      avg: Math.round(avg * 10) / 10,
+      avg: finalAvg as any,
       status
     };
   });

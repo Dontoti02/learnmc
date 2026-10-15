@@ -45,13 +45,16 @@ export default function ReportsPage() {
           const matchingGrades = list?.filter(item => item.estudiantes?.grado === g) || [];
           const total = matchingGrades.reduce((sum, item) => sum + (item.promedio || 0), 0);
           const count = matchingGrades.length;
-          const rawAvg = count > 0 ? total / count : 14.0 + Math.random() * 3.0; // fallback realistic base avg if no database record
+          const rawAvg = count > 0 ? total / count : 0;
           const avg = Math.round(rawAvg * 10) / 10;
           const pct = Math.round((avg / 20) * 100);
           
-          let color = 'bg-tertiary';
-          if (pct >= 85) color = 'bg-secondary';
-          else if (pct < 70) color = 'bg-tertiary-container';
+          let color = 'bg-surface-container-high text-on-surface-variant';
+          if (count > 0) {
+            if (pct >= 85) color = 'bg-secondary';
+            else if (pct < 70) color = 'bg-tertiary-container';
+            else color = 'bg-tertiary';
+          }
 
           return {
             grade: `${g} Grado`,

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import { getCourseAssignments } from '@/lib/courseAssignments';
 
 interface Task {
   id: string;
@@ -190,17 +191,42 @@ export default function TeacherTasksPage() {
     try {
       setLoading(true);
       
-      // 1. Fetch teacher's sections
-      const { data: sectData, error: sectError } = await supabase
+      // 1. Fetch teacher's sections (both tutor and assigned courses)
+      const { data: sectData } = await supabase
         .from('grados_secciones')
         .select('id, grado, seccion, turno, alumnos_count')
         .eq('docente_id', docenteId)
         .order('grado')
         .order('seccion');
 
-      if (sectError) throw sectError;
-      const mySections = sectData || [];
+      const { data: assignedCourses } = await getCourseAssignments(docenteId);
+
+      const sectionMap = new Map<string, MySection>();
+      (sectData || []).forEach(s => sectionMap.set(`${s.grado}-${s.seccion}`, s));
+      (assignedCourses || []).forEach(ac => {
+        const key = `${ac.grado}-${ac.seccion}`;
+        if (!sectionMap.has(key)) {
+          sectionMap.set(key, {
+            id: ac.id,
+            grado: ac.grado,
+            seccion: ac.seccion,
+            turno: ac.turno || 'Mañana',
+            alumnos_count: ac.alumnos_count || 30
+          });
+        }
+      });
+
+      const mySections: MySection[] = Array.from(sectionMap.values());
       setSections(mySections);
+
+      // Add assigned course names to teacher cursos list if missing
+      if (assignedCourses && assignedCourses.length > 0) {
+        setTeacher(prev => {
+          if (!prev) return prev;
+          const mergedCourses = Array.from(new Set([...(prev.cursos || []), ...assignedCourses.map(ac => ac.curso_nombre)]));
+          return { ...prev, cursos: mergedCourses };
+        });
+      }
 
       // 2. Fetch teacher's tasks
       const { data: tasksData, error: tasksError } = await supabase

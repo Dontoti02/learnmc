@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import * as XLSX from 'xlsx';
+import { getCourseAssignments } from '@/lib/courseAssignments';
 
 interface Student {
   id: string; // DNI
@@ -103,17 +104,32 @@ export default function TeacherStudentsPage() {
     try {
       setLoading(true);
 
-      // 1. Fetch sections assigned to the teacher
-      const { data: sectData, error: sectError } = await supabase
+      // 1. Fetch sections assigned to the teacher (both tutor sections and assigned courses)
+      const { data: sectData } = await supabase
         .from('grados_secciones')
         .select('id, grado, seccion, turno, alumnos_count')
         .eq('docente_id', docenteId)
         .order('grado')
         .order('seccion');
 
-      if (sectError) throw sectError;
+      const { data: assignedCourses } = await getCourseAssignments(docenteId);
 
-      const mySections: MySection[] = sectData || [];
+      const sectionMap = new Map<string, MySection>();
+      (sectData || []).forEach(s => sectionMap.set(`${s.grado}-${s.seccion}`, s));
+      (assignedCourses || []).forEach(ac => {
+        const key = `${ac.grado}-${ac.seccion}`;
+        if (!sectionMap.has(key)) {
+          sectionMap.set(key, {
+            id: ac.id,
+            grado: ac.grado,
+            seccion: ac.seccion,
+            turno: ac.turno || 'Mañana',
+            alumnos_count: ac.alumnos_count || 30
+          });
+        }
+      });
+
+      const mySections: MySection[] = Array.from(sectionMap.values());
       setSections(mySections);
 
       if (mySections.length === 0) {

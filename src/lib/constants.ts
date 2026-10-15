@@ -8,7 +8,6 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: 'Estudiantes', href: '/admin/students', icon: 'users' },
   { label: 'Docentes', href: '/admin/teachers', icon: 'user-tie' },
   { label: 'Cursos', href: '/admin/courses', icon: 'book-open' },
-  { label: 'Grados y Secciones', href: '/admin/grades-sections', icon: 'layer-group' },
   { label: 'Asistencia', href: '/admin/attendance', icon: 'calendar-check' },
   { label: 'Calificaciones', href: '/admin/grades', icon: 'chart-bar' },
   { label: 'Tareas', href: '/admin/tasks', icon: 'tasks' },
