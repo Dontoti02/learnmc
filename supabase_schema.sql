@@ -401,3 +401,26 @@ insert into public.configuracion_smtp (id, activo, servidor, seguridad, puerto, 
 values ('smtp-config', false, 'smtp.gmail.com', 'TLS', 587, '', '', '', '')
 on conflict (id) do nothing;
 
+-- ==========================================
+-- TABLA DE CONFIGURACIÓN INSTITUCIONAL (IDENTIDAD, LOGO, BANNER, FAVICON)
+-- ==========================================
+create table if not exists public.configuracion_institucion (
+  id text primary key default 'institucion-config',
+  nombre text default 'I.E. Teniente Miguel Cortés del Castillo',
+  nombre_corto text default 'Miguel Cortés',
+  siglas text default 'IEMC',
+  logo_url text default '/img/cortes6.png',
+  favicon_url text default '/img/cortes6.png',
+  banner_login_url text default '/img/cortes1.png',
+  banner_login_posicion text default 'split',
+  lema text default 'Portal de Gestión Académica',
+  actualizado_en timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.configuracion_institucion disable row level security;
+
+insert into public.configuracion_institucion (id, nombre, nombre_corto, siglas, logo_url, favicon_url, banner_login_url, banner_login_posicion, lema)
+values ('institucion-config', 'I.E. Teniente Miguel Cortés del Castillo', 'Miguel Cortés', 'IEMC', '/img/cortes6.png', '/img/cortes6.png', '/img/cortes1.png', 'split', 'Portal de Gestión Académica')
+on conflict (id) do nothing;
+
+

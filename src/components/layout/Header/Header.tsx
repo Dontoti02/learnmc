@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { useInstitutionConfig } from '@/lib/useInstitution';
 
 interface HeaderProps {
   title: string;
@@ -24,6 +25,7 @@ interface Notice {
 
 export default function Header({ title, subtitle }: HeaderProps) {
   const router = useRouter();
+  const { config: institution } = useInstitutionConfig();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notice[]>([]);
@@ -187,12 +189,16 @@ export default function Header({ title, subtitle }: HeaderProps) {
     'Evento': 'text-secondary bg-secondary/10',
   };
 
+  const displaySubtitle = !subtitle || subtitle === 'I.E. Teniente Miguel Cortés del Castillo'
+    ? (institution.nombre || 'I.E. Teniente Miguel Cortés del Castillo')
+    : subtitle;
+
   return (
     <header className="h-16 bg-surface-container-lowest border-b border-surface-container-highest flex items-center justify-between px-6 flex-shrink-0 sticky top-0 z-30">
       <div>
         <h1 className="text-headline-md font-headline-md text-on-surface leading-tight">{title}</h1>
-        {subtitle && (
-          <p className="text-label-sm font-label-sm text-on-surface-variant">{subtitle}</p>
+        {displaySubtitle && (
+          <p className="text-label-sm font-label-sm text-on-surface-variant">{displaySubtitle}</p>
         )}
       </div>
 

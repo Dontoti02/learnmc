@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import InstitutionSync from "@/components/common/InstitutionSync";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -144,6 +145,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-surface text-on-surface antialiased" suppressHydrationWarning>
+        <InstitutionSync />
         {children}
       </body>
     </html>

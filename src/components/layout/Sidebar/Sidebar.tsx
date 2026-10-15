@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { useInstitutionConfig } from '@/lib/useInstitution';
 import type { NavItem } from '@/types';
 
 interface SidebarProps {
@@ -128,6 +129,8 @@ export default function Sidebar({ navItems, role, userName = 'Usuario' }: Sideba
   const displayInitials = profile?.iniciales || (displayUserName ? displayUserName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() : 'AD');
   const displayColor = profile?.color || 'bg-primary-container text-on-primary';
 
+  const { config: institution } = useInstitutionConfig();
+
   return (
     <aside
       className="fixed left-0 top-0 h-screen w-[260px] bg-surface-container-lowest border-r border-surface-container-highest flex flex-col z-40 elevation-1"
@@ -138,20 +141,33 @@ export default function Sidebar({ navItems, role, userName = 'Usuario' }: Sideba
 
       {/* Brand */}
       <div className="flex items-center gap-3 px-5 py-5 border-b border-surface-container-highest flex-shrink-0">
-        <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center flex-shrink-0">
-          <span
-            className="material-symbols-outlined text-on-primary text-xl"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            school
-          </span>
+        <div className="w-10 h-10 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden p-1 shadow-sm">
+          {institution.logo_url ? (
+            <img
+              src={institution.logo_url}
+              alt={institution.nombre_corto}
+              className="w-full h-full object-contain filter drop-shadow-sm"
+              onError={(e) => {
+                (e.target as HTMLElement).style.display = 'none';
+              }}
+            />
+          ) : (
+            <div className="w-full h-full bg-primary rounded-lg flex items-center justify-center">
+              <span
+                className="material-symbols-outlined text-on-primary text-xl"
+                style={{ fontVariationSettings: "'FILL' 1" }}
+              >
+                school
+              </span>
+            </div>
+          )}
         </div>
         <div className="overflow-hidden">
-          <p className="text-label-md font-label-md text-on-surface leading-tight truncate">
-            Miguel Cortés
+          <p className="text-label-md font-label-md text-on-surface leading-tight truncate" title={institution.nombre}>
+            {institution.nombre_corto || 'Miguel Cortés'}
           </p>
           <p className="text-label-sm font-label-sm text-on-surface-variant truncate">
-            Portal Académico
+            {institution.siglas ? `${institution.siglas} • Portal` : 'Portal Académico'}
           </p>
         </div>
       </div>
