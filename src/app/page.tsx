@@ -2,10 +2,24 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useInstitutionConfig } from '@/lib/useInstitution';
 
 export default function WelcomePage() {
+  const { config: institution } = useInstitutionConfig();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [session, setSession] = useState<{ role: string; nombre: string } | null>(null);
+
+  useEffect(() => {
+    try {
+      const role = localStorage.getItem('session_role');
+      const user = localStorage.getItem('session_user');
+      if (role && user) {
+        const parsed = JSON.parse(user);
+        setSession({ role, nombre: parsed.nombre || 'Usuario' });
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -73,14 +87,22 @@ export default function WelcomePage() {
         <div className="max-w-7xl mx-auto px-6 flex justify-between items-center">
           {/* Logo brand */}
           <Link href="#inicio" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-md shadow-primary/20 group-hover:scale-105 transition-transform duration-300">
-              <span className="material-symbols-outlined text-on-primary text-xl font-bold" style={{ fontVariationSettings: "'FILL' 1" }}>
-                school
-              </span>
+            <div className="w-10 h-10 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center p-1 shadow-sm group-hover:scale-105 transition-transform duration-300 overflow-hidden">
+              {institution.logo_url ? (
+                <img src={institution.logo_url} alt="Logo" className="w-full h-full object-contain filter drop-shadow-sm" />
+              ) : (
+                <span className="material-symbols-outlined text-primary text-xl font-bold" style={{ fontVariationSettings: "'FILL' 1" }}>
+                  school
+                </span>
+              )}
             </div>
             <div>
-              <span className="text-body-md font-bold text-on-surface leading-none block tracking-tight">I.E. Teniente</span>
-              <span className="text-label-sm font-semibold text-primary block tracking-wider uppercase">Miguel Cortés</span>
+              <span className="text-body-md font-bold text-on-surface leading-none block tracking-tight">
+                {institution.siglas || 'I.E.'}
+              </span>
+              <span className="text-label-sm font-semibold text-primary block tracking-wider uppercase">
+                {institution.nombre_corto || 'Miguel Cortés'}
+              </span>
             </div>
           </Link>
 
@@ -90,13 +112,23 @@ export default function WelcomePage() {
             <Link href="#historia" className="hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-0 hover:after:w-full after:bg-primary after:transition-all">Historia</Link>
             <Link href="#mision-vision" className="hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-0 hover:after:w-full after:bg-primary after:transition-all">Misión y Visión</Link>
             <Link href="#galeria" className="hover:text-primary transition-colors py-1 relative after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-0 hover:after:w-full after:bg-primary after:transition-all">Galería</Link>
-            <Link 
-              href="/login" 
-              className="bg-primary text-on-primary px-5 py-2 rounded-lg font-medium hover:bg-surface-tint shadow-sm hover:shadow active:scale-95 transition-all flex items-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">login</span>
-              Portal Académico
-            </Link>
+            {session ? (
+              <Link 
+                href={`/${session.role}`} 
+                className="bg-primary text-on-primary px-5 py-2 rounded-xl font-medium hover:bg-surface-tint shadow-sm hover:shadow active:scale-95 transition-all flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px]">dashboard</span>
+                <span>Ir a mi Panel ({session.role === 'admin' ? 'Admin' : session.role === 'teacher' ? 'Docente' : 'Estudiante'})</span>
+              </Link>
+            ) : (
+              <Link 
+                href="/login" 
+                className="bg-primary text-on-primary px-5 py-2 rounded-xl font-medium hover:bg-surface-tint shadow-sm hover:shadow active:scale-95 transition-all flex items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[18px]">login</span>
+                <span>Ingresar al Portal</span>
+              </Link>
+            )}
           </nav>
 
           {/* Mobile menu toggle button */}
@@ -142,12 +174,12 @@ export default function WelcomePage() {
               Galería
             </Link>
             <Link 
-              href="/login" 
+              href={session ? `/${session.role}` : "/login"} 
               onClick={() => setMobileMenuOpen(false)}
-              className="bg-primary text-on-primary px-5 py-3 rounded-lg font-medium hover:bg-surface-tint text-center shadow-sm flex items-center justify-center gap-2"
+              className="bg-primary text-on-primary px-5 py-3 rounded-xl font-medium hover:bg-surface-tint text-center shadow-sm flex items-center justify-center gap-2"
             >
-              <span className="material-symbols-outlined text-[18px]">login</span>
-              Portal Académico
+              <span className="material-symbols-outlined text-[18px]">{session ? 'dashboard' : 'login'}</span>
+              <span>{session ? 'Ir a mi Panel' : 'Ingresar al Portal Académico'}</span>
             </Link>
           </div>
         )}
@@ -177,15 +209,15 @@ export default function WelcomePage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto pt-2">
               <Link 
-                href="/login" 
-                className="bg-primary text-on-primary px-6 py-3.5 rounded-lg font-bold hover:bg-surface-tint shadow-lg shadow-primary/15 transition-all text-center flex items-center justify-center gap-2 active:scale-95 hover:-translate-y-0.5"
+                href={session ? `/${session.role}` : "/login"} 
+                className="bg-primary text-on-primary px-6 py-3.5 rounded-xl font-bold hover:bg-surface-tint shadow-lg shadow-primary/15 transition-all text-center flex items-center justify-center gap-2 active:scale-95 hover:-translate-y-0.5"
               >
                 <span className="material-symbols-outlined font-bold">arrow_forward</span>
-                Acceder al Portal Académico
+                <span>{session ? 'Ir a mi Panel Académico' : 'Acceder al Portal Académico'}</span>
               </Link>
               <Link 
                 href="#historia" 
-                className="bg-surface-container text-on-surface-variant hover:text-on-surface px-6 py-3.5 rounded-lg font-semibold hover:bg-surface-container-high transition-all text-center flex items-center justify-center gap-2 border border-surface-container-highest"
+                className="bg-surface-container text-on-surface-variant hover:text-on-surface px-6 py-3.5 rounded-xl font-semibold hover:bg-surface-container-high transition-all text-center flex items-center justify-center gap-2 border border-surface-container-highest"
               >
                 Conocer Historia
               </Link>

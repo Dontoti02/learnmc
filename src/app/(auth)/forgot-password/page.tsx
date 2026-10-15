@@ -44,6 +44,18 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="bg-surface min-h-screen flex items-center justify-center p-container-padding font-body-md text-on-surface antialiased relative overflow-hidden">
+      {/* Back to Home Button */}
+      <Link
+        href="/"
+        className="fixed top-5 left-5 z-30 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container-lowest/90 hover:bg-surface-container-lowest backdrop-blur-md border border-surface-container-highest text-on-surface hover:text-primary text-body-sm font-semibold shadow-md hover:shadow-lg transition-all group cursor-pointer"
+        title="Volver a la página principal"
+      >
+        <span className="material-symbols-outlined text-[18px] text-primary group-hover:-translate-x-1 transition-transform">
+          arrow_back
+        </span>
+        <span>Volver al inicio</span>
+      </Link>
+
       <div className="absolute inset-0 z-0 pointer-events-none flex items-center justify-center opacity-[0.03]">
         <span
           className="material-symbols-outlined text-on-surface"
@@ -135,13 +147,20 @@ export default function ForgotPasswordPage() {
           </button>
         </form>
 
-        <div className="mt-6 text-center pt-4 border-t border-surface-container-highest">
+        <div className="mt-6 text-center pt-4 border-t border-surface-container-highest flex flex-col items-center gap-2.5">
           <Link
             href="/login"
             className="text-label-sm font-semibold text-primary hover:underline transition-colors inline-flex items-center justify-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[16px]">arrow_back</span>
             Volver al inicio de sesión
+          </Link>
+          <Link
+            href="/"
+            className="text-label-sm text-on-surface-variant hover:text-primary transition-colors inline-flex items-center justify-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[16px]">home</span>
+            Ir a la web principal del colegio
           </Link>
         </div>
       </main>

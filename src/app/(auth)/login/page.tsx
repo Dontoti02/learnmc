@@ -151,6 +151,17 @@ export default function LoginPage() {
     <div className={`min-h-screen flex items-center justify-center font-body-md text-on-surface antialiased relative overflow-hidden ${
       isSplitLayout ? 'bg-surface p-4 sm:p-6 lg:p-8' : 'p-4'
     }`}>
+      {/* Back to Landing Page Button */}
+      <Link
+        href="/"
+        className="fixed top-5 left-5 z-30 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container-lowest/90 hover:bg-surface-container-lowest backdrop-blur-md border border-surface-container-highest text-on-surface hover:text-primary text-body-sm font-semibold shadow-md hover:shadow-lg transition-all group cursor-pointer"
+        title="Volver a la página principal"
+      >
+        <span className="material-symbols-outlined text-[18px] text-primary group-hover:-translate-x-1 transition-transform">
+          arrow_back
+        </span>
+        <span>Volver al inicio</span>
+      </Link>
       {/* Background for Full Overlay Mode */}
       {!isSplitLayout && institution.banner_login_url && (
         <>
@@ -341,7 +352,14 @@ export default function LoginPage() {
           </form>
 
           {/* Footer */}
-          <footer className="mt-6 pt-4 text-center border-t border-surface-container-highest">
+          <footer className="mt-6 pt-4 text-center border-t border-surface-container-highest flex flex-col items-center gap-2">
+            <Link
+              href="/"
+              className="text-label-sm font-semibold text-primary hover:underline inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+              <span>Volver a la página principal</span>
+            </Link>
             <p className="text-[11px] text-on-surface-variant">
               Acceso institucional exclusivo para personal y estudiantes de {institution.nombre_corto || 'la institución'}.
             </p>
