@@ -126,7 +126,8 @@ export default function GradesPage() {
   });
 
   // Calculate dynamic stats
-  const totalAvg = filteredRows.length > 0 ? (filteredRows.reduce((sum, r) => sum + r.avg, 0) / filteredRows.length).toFixed(1) : '0.0';
+  const rowsWithAvg = filteredRows.filter(r => typeof r.avg === 'number');
+  const totalAvg = rowsWithAvg.length > 0 ? (rowsWithAvg.reduce((sum, r) => sum + (r.avg as number), 0) / rowsWithAvg.length).toFixed(1) : '0.0';
   const approvedCount = filteredRows.filter(r => r.status === 'Aprobado' || r.status === 'Sobresaliente').length;
   const atRiskCount = filteredRows.filter(r => r.status === 'En Riesgo').length;
   const outstandingCount = filteredRows.filter(r => r.status === 'Sobresaliente').length;
@@ -230,7 +231,7 @@ export default function GradesPage() {
                     <td className={`py-3 px-4 ${gradeColor(row.lit)}`}>{row.lit}</td>
                     <td className={`py-3 px-4 ${gradeColor(row.sci)}`}>{row.sci}</td>
                     <td className={`py-3 px-4 ${gradeColor(row.hist)}`}>{row.hist}</td>
-                    <td className={`py-3 px-4 font-semibold ${gradeColor(row.avg)}`}>{row.avg.toFixed(1)}</td>
+                    <td className={`py-3 px-4 font-semibold ${gradeColor(row.avg)}`}>{typeof row.avg === 'number' ? row.avg.toFixed(1) : row.avg}</td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm ${statusStyle[row.status]}`}>{row.status}</span>
                     </td>
