@@ -25,6 +25,62 @@ export const DEFAULT_INSTITUTION_CONFIG: InstitutionConfig = {
 export const STORAGE_KEY = 'learnmc_institution_config';
 export const INSTITUTION_CONFIG_UPDATED_EVENT = 'institution_config_updated';
 
+/** Bucket público de Supabase Storage para logo, favicon y banner. */
+export const INSTITUTION_BUCKET = 'institucion';
+
+export type InstitutionImageField = 'logo_url' | 'favicon_url' | 'banner_login_url';
+
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Sube una imagen institucional al bucket de Supabase Storage.
+ * Devuelve la URL pública que se guarda en configuracion_institucion.
+ */
+export async function uploadInstitutionImage(
+  file: File,
+  field: InstitutionImageField
+): Promise<{ url?: string; error?: string }> {
+  if (!file.type.startsWith('image/')) {
+    return { error: 'El archivo seleccionado no es una imagen válida.' };
+  }
+
+  if (file.size > MAX_IMAGE_BYTES) {
+    return { error: 'La imagen supera el límite de 4 MB. Optimízala e inténtalo de nuevo.' };
+  }
+
+  const extension =
+    (file.name.split('.').pop() || 'png')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '') || 'png';
+  const folder = field.replace('_url', '');
+  const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+
+  try {
+    const { error } = await supabase.storage
+      .from(INSTITUTION_BUCKET)
+      .upload(filePath, file, {
+        cacheControl: '3600',
+        upsert: false,
+        contentType: file.type,
+      });
+
+    if (error) {
+      const message = error.message || 'Error desconocido al subir la imagen.';
+      if (message.toLowerCase().includes('bucket not found')) {
+        return {
+          error: 'El bucket "institucion" no existe. Ejecuta el script SQL de configuración en Supabase.',
+        };
+      }
+      return { error: `No se pudo subir la imagen: ${message}` };
+    }
+
+    const { data } = supabase.storage.from(INSTITUTION_BUCKET).getPublicUrl(filePath);
+    return { url: data.publicUrl };
+  } catch (err: any) {
+    return { error: err?.message || 'No se pudo conectar con Supabase Storage.' };
+  }
+}
+
 /**
  * Obtiene la configuración institucional desde Supabase o localStorage
  */
@@ -75,7 +131,12 @@ export async function getInstitutionConfig(): Promise<{ config: InstitutionConfi
  */
 export async function saveInstitutionConfig(config: InstitutionConfig): Promise<{ success: boolean; error?: string }> {
   if (typeof window !== 'undefined') {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    } catch (err) {
+      // localStorage puede llenarse o estar bloqueado; Supabase sigue siendo la fuente principal.
+      console.warn('No se pudo guardar la configuración institucional en localStorage:', err);
+    }
     window.dispatchEvent(new Event(INSTITUTION_CONFIG_UPDATED_EVENT));
   }
 
@@ -96,7 +157,11 @@ export async function saveInstitutionConfig(config: InstitutionConfig): Promise<
       }, { onConflict: 'id' });
 
     if (error) {
-      return { success: false, error: error.message };
+      const message =
+        error.code === 'PGRST205' || error.message.includes('Could not find the table')
+          ? 'Falta la tabla public.configuracion_institucion. Ejecuta el script SQL de configuración en Supabase.'
+          : error.message;
+      return { success: false, error: message };
     }
 
     return { success: true };

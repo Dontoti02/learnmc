@@ -5,8 +5,10 @@ import { SmtpConfig, DEFAULT_SMTP_CONFIG, getSmtpConfig, saveSmtpConfig } from '
 import {
   InstitutionConfig,
   DEFAULT_INSTITUTION_CONFIG,
+  InstitutionImageField,
   getInstitutionConfig,
   saveInstitutionConfig,
+  uploadInstitutionImage,
 } from '@/lib/institution';
 
 const LOGO_PRESETS = [
@@ -28,6 +30,7 @@ export default function AdminSettingsPage() {
   // Institution State
   const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
   const [savingInst, setSavingInst] = useState(false);
+  const [uploadingField, setUploadingField] = useState<InstitutionImageField | null>(null);
 
   // SMTP State
   const [smtpConfig, setSmtpConfig] = useState<SmtpConfig>(DEFAULT_SMTP_CONFIG);
@@ -52,7 +55,12 @@ export default function AdminSettingsPage() {
   const [showSql, setShowSql] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
-  const fullSqlCode = `-- 1. Tabla de configuración institucional (Nombre, Logo, Favicon, Banner)
+  const fullSqlCode = `-- ============================================================
+-- CONFIGURACIÓN INSTITUCIONAL + STORAGE (ejecutar una vez)
+-- Es idempotente: puedes ejecutarlo varias veces sin problema.
+-- ============================================================
+
+-- 1) TABLA DE CONFIGURACIÓN INSTITUCIONAL
 create table if not exists public.configuracion_institucion (
   id text primary key default 'institucion-config',
   nombre text default 'I.E. Teniente Miguel Cortés del Castillo',
@@ -66,13 +74,96 @@ create table if not exists public.configuracion_institucion (
   actualizado_en timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
-alter table public.configuracion_institucion disable row level security;
+alter table public.configuracion_institucion enable row level security;
+
+-- Lectura pública: el login necesita mostrar logo y banner sin sesión.
+drop policy if exists "institucion_config_select_public" on public.configuracion_institucion;
+create policy "institucion_config_select_public"
+on public.configuracion_institucion
+for select
+to anon, authenticated
+using (true);
+
+-- Escritura desde el panel admin. La app usa la anon key (login propio,
+-- no Supabase Auth); por eso se permite a anon, pero solo la fila fija.
+-- Si migras el login a Supabase Auth, cambia "to anon, authenticated" por "to authenticated".
+drop policy if exists "institucion_config_insert_panel" on public.configuracion_institucion;
+create policy "institucion_config_insert_panel"
+on public.configuracion_institucion
+for insert
+to anon, authenticated
+with check (id = 'institucion-config');
+
+drop policy if exists "institucion_config_update_panel" on public.configuracion_institucion;
+create policy "institucion_config_update_panel"
+on public.configuracion_institucion
+for update
+to anon, authenticated
+using (id = 'institucion-config')
+with check (id = 'institucion-config');
 
 insert into public.configuracion_institucion (id, nombre, nombre_corto, siglas, logo_url, favicon_url, banner_login_url, banner_login_posicion, lema)
 values ('institucion-config', 'I.E. Teniente Miguel Cortés del Castillo', 'Miguel Cortés', 'IEMC', '/img/cortes6.png', '/img/cortes6.png', '/img/cortes1.png', 'split', 'Portal de Gestión Académica')
 on conflict (id) do nothing;
 
--- 2. Tabla de configuración SMTP (Correo saliente)
+-- 2) BUCKET PÚBLICO PARA LAS IMÁGENES INSTITUCIONALES
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'institucion',
+  'institucion',
+  true,
+  4194304,
+  array['image/png','image/jpeg','image/webp','image/gif','image/x-icon','image/vnd.microsoft.icon']
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- 3) POLÍTICAS RLS DEL BUCKET "institucion"
+-- Elimina la política antigua que abría todo el storage (si existe).
+drop policy if exists "Permitir todo en storage.objects" on storage.objects;
+
+drop policy if exists "institucion_storage_select" on storage.objects;
+create policy "institucion_storage_select"
+on storage.objects
+for select
+to anon, authenticated
+using (bucket_id = 'institucion');
+
+-- Solo imágenes, máximo 4 MB. No se permite sobrescribir ni borrar.
+drop policy if exists "institucion_storage_insert" on storage.objects;
+create policy "institucion_storage_insert"
+on storage.objects
+for insert
+to anon, authenticated
+with check (
+  bucket_id = 'institucion'
+  and lower(storage.extension(name)) in ('png','jpg','jpeg','webp','gif','ico')
+  and coalesce((metadata->>'size')::bigint, 0) <= 4194304
+);
+
+-- 4) CONSERVAR LOS BUCKETS DE TAREAS Y BIBLIOTECA
+-- La app solo necesita leer y subir; no se permiten borrados desde el cliente.
+insert into storage.buckets (id, name, public)
+values ('tareas', 'tareas', true), ('biblioteca', 'biblioteca', true)
+on conflict (id) do nothing;
+
+drop policy if exists "tareas_biblioteca_storage_select" on storage.objects;
+create policy "tareas_biblioteca_storage_select"
+on storage.objects
+for select
+to anon, authenticated
+using (bucket_id in ('tareas','biblioteca'));
+
+drop policy if exists "tareas_biblioteca_storage_insert" on storage.objects;
+create policy "tareas_biblioteca_storage_insert"
+on storage.objects
+for insert
+to anon, authenticated
+with check (bucket_id in ('tareas','biblioteca'));
+
+-- 5) TABLA SMTP (mantiene el comportamiento actual del panel)
 create table if not exists public.configuracion_smtp (
   id text primary key default 'smtp-config',
   activo boolean default false,
@@ -86,16 +177,16 @@ create table if not exists public.configuracion_smtp (
   actualizado_en timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+-- La configuración SMTP contiene credenciales. Para producción conviene
+-- moverla a un endpoint server-side; por ahora se mantiene como estaba.
 alter table public.configuracion_smtp disable row level security;
 
 insert into public.configuracion_smtp (id, activo, servidor, seguridad, puerto, usuario, contrasena, correo_remitente, nombre_remitente)
 values ('smtp-config', false, 'smtp.gmail.com', 'TLS', 587, '', '', '', '')
-on conflict (id) do nothing;`;
+on conflict (id) do nothing;
 
-  useEffect(() => {
-    document.title = 'Configuración General | Portal Académico Miguel Cortés';
-    loadAll();
-  }, []);
+-- 6) RECARGAR EL CACHÉ DE POSTGREST
+notify pgrst, 'reload schema';`;
 
   const loadAll = async () => {
     try {
@@ -113,33 +204,54 @@ on conflict (id) do nothing;`;
     }
   };
 
+  useEffect(() => {
+    document.title = 'Configuración General | Portal Académico Miguel Cortés';
+    loadAll();
+  }, []);
+
   const showToastMsg = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Image Upload Handlers (converts to base64 data URL for instant live storage & preview)
-  const handleFileUpload = (
+  // Sube la imagen a Supabase Storage y guarda la URL pública en el estado.
+  const handleFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    field: 'logo_url' | 'favicon_url' | 'banner_login_url'
+    field: InstitutionImageField
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 4 * 1024 * 1024) {
-      showToastMsg('La imagen seleccionada es mayor a 4MB. Te recomendamos una imagen más optimizada.', 'error');
+    if (!file.type.startsWith('image/')) {
+      showToastMsg('El archivo seleccionado no es una imagen válida.', 'error');
+      e.target.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        setInstConfig(prev => ({ ...prev, [field]: dataUrl }));
-        showToastMsg('Imagen cargada. Haz clic en "Guardar Identidad Institucional" para aplicar los cambios.', 'info');
+    if (file.size > 4 * 1024 * 1024) {
+      showToastMsg('La imagen seleccionada es mayor a 4 MB. Optimízala e inténtalo de nuevo.', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    try {
+      setUploadingField(field);
+      const result = await uploadInstitutionImage(file, field);
+
+      if (result.error || !result.url) {
+        showToastMsg(result.error || 'No se pudo subir la imagen.', 'error');
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+
+      setInstConfig(prev => ({ ...prev, [field]: result.url! }));
+      showToastMsg(
+        'Imagen subida a Supabase Storage. Haz clic en "Guardar Identidad Institucional" para aplicar los cambios.',
+        'info'
+      );
+    } finally {
+      setUploadingField(null);
+      e.target.value = '';
+    }
   };
 
   // Save Institution
@@ -149,9 +261,12 @@ on conflict (id) do nothing;`;
       setSavingInst(true);
       const res = await saveInstitutionConfig(instConfig);
       if (res.success) {
-        showToastMsg('¡Identidad institucional guardada exitosamente!', 'success');
+        showToastMsg('¡Identidad institucional guardada exitosamente en Supabase!', 'success');
       } else {
-        showToastMsg(`Guardado en memoria local. (Nota de base de datos: ${res.error})`, 'info');
+        showToastMsg(
+          `No se pudo guardar en Supabase: ${res.error}. Se conservó una copia solo en este navegador.`,
+          'error'
+        );
       }
     } catch (err: any) {
       showToastMsg(`Error al guardar institución: ${err.message}`, 'error');
@@ -302,6 +417,14 @@ on conflict (id) do nothing;`;
           <form onSubmit={handleSaveInstitution} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left Column: Form Inputs */}
             <div className="lg:col-span-7 flex flex-col gap-6">
+              <div className="p-3.5 bg-primary/5 border border-primary/15 rounded-xl flex items-start gap-2.5 text-body-sm text-on-surface-variant">
+                <span className="material-symbols-outlined text-primary text-[20px] flex-shrink-0">cloud_upload</span>
+                <span>
+                  Las imágenes se suben al bucket público <strong>institucion</strong> de Supabase Storage y su URL se
+                  guarda en la tabla <strong>configuracion_institucion</strong>.
+                </span>
+              </div>
+
               {/* Institution Information Card */}
               <div className="bg-surface-container-lowest border border-surface-container-highest rounded-2xl p-6 shadow-sm flex flex-col gap-5">
                 <div className="flex items-center gap-2.5 pb-3 border-b border-surface-container-highest">
@@ -393,17 +516,20 @@ on conflict (id) do nothing;`;
                     <input
                       type="file"
                       ref={logoFileRef}
-                      onChange={e => handleFileUpload(e, 'logo_url')}
-                      accept="image/*"
+                      onChange={e => void handleFileUpload(e, 'logo_url')}
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon"
                       className="hidden"
                     />
                     <button
                       type="button"
                       onClick={() => logoFileRef.current?.click()}
-                      className="px-4 py-2.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest rounded-xl text-body-sm font-semibold text-on-surface transition-all flex items-center gap-1.5 cursor-pointer"
+                      disabled={uploadingField !== null}
+                      className="px-4 py-2.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest rounded-xl text-body-sm font-semibold text-on-surface transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <span className="material-symbols-outlined text-[18px]">upload</span>
-                      <span>Subir Logo</span>
+                      <span className={`material-symbols-outlined text-[18px] ${uploadingField === 'logo_url' ? 'animate-spin' : ''}`}>
+                        {uploadingField === 'logo_url' ? 'progress_activity' : 'upload'}
+                      </span>
+                      <span>{uploadingField === 'logo_url' ? 'Subiendo...' : 'Subir Logo'}</span>
                     </button>
                   </div>
 
@@ -444,17 +570,20 @@ on conflict (id) do nothing;`;
                     <input
                       type="file"
                       ref={faviconFileRef}
-                      onChange={e => handleFileUpload(e, 'favicon_url')}
-                      accept="image/*"
+                      onChange={e => void handleFileUpload(e, 'favicon_url')}
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon"
                       className="hidden"
                     />
                     <button
                       type="button"
                       onClick={() => faviconFileRef.current?.click()}
-                      className="px-4 py-2.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest rounded-xl text-body-sm font-semibold text-on-surface transition-all flex items-center gap-1.5 cursor-pointer"
+                      disabled={uploadingField !== null}
+                      className="px-4 py-2.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest rounded-xl text-body-sm font-semibold text-on-surface transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <span className="material-symbols-outlined text-[18px]">upload</span>
-                      <span>Subir Favicon</span>
+                      <span className={`material-symbols-outlined text-[18px] ${uploadingField === 'favicon_url' ? 'animate-spin' : ''}`}>
+                        {uploadingField === 'favicon_url' ? 'progress_activity' : 'upload'}
+                      </span>
+                      <span>{uploadingField === 'favicon_url' ? 'Subiendo...' : 'Subir Favicon'}</span>
                     </button>
                     <button
                       type="button"
@@ -490,17 +619,20 @@ on conflict (id) do nothing;`;
                     <input
                       type="file"
                       ref={bannerFileRef}
-                      onChange={e => handleFileUpload(e, 'banner_login_url')}
-                      accept="image/*"
+                      onChange={e => void handleFileUpload(e, 'banner_login_url')}
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon"
                       className="hidden"
                     />
                     <button
                       type="button"
                       onClick={() => bannerFileRef.current?.click()}
-                      className="px-4 py-2.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest rounded-xl text-body-sm font-semibold text-on-surface transition-all flex items-center gap-1.5 cursor-pointer"
+                      disabled={uploadingField !== null}
+                      className="px-4 py-2.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest rounded-xl text-body-sm font-semibold text-on-surface transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <span className="material-symbols-outlined text-[18px]">upload</span>
-                      <span>Subir Banner</span>
+                      <span className={`material-symbols-outlined text-[18px] ${uploadingField === 'banner_login_url' ? 'animate-spin' : ''}`}>
+                        {uploadingField === 'banner_login_url' ? 'progress_activity' : 'upload'}
+                      </span>
+                      <span>{uploadingField === 'banner_login_url' ? 'Subiendo...' : 'Subir Banner'}</span>
                     </button>
                   </div>
 
@@ -935,9 +1067,10 @@ on conflict (id) do nothing;`;
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-primary text-[22px]">database</span>
             <div>
-              <h4 className="text-body-md font-bold text-on-surface">Base de Datos Supabase (Script SQL de Tablas de Configuración)</h4>
+              <h4 className="text-body-md font-bold text-on-surface">Supabase: Tabla de Configuración + Bucket de Imágenes</h4>
               <p className="text-[12px] text-on-surface-variant">
-                Guarda de forma permanente en PostgreSQL ejecutando este script en el editor SQL de Supabase.
+                Ejecuta este script una vez en el editor SQL de Supabase para crear la tabla, el bucket
+                <strong> institucion</strong> y sus políticas RLS.
               </p>
             </div>
           </div>
